@@ -59,33 +59,34 @@
 /* ---------- Tema claro (por defecto) ---------- */
 :root {
   color-scheme: light;
-  --canvas: oklch(0.945 0.012 75); /* arena */
-  --ink: oklch(0.21 0.01 60);
-  --ink-2: oklch(0.21 0.01 60 / 0.62);
-  --ink-3: oklch(0.21 0.01 60 / 0.4);
-  --hairline: oklch(0.21 0.01 60 / 0.1);
-  --fill: oklch(0.21 0.01 60 / 0.06);
-  --fill-2: oklch(0.21 0.01 60 / 0.1);
-  --accent: oklch(0.55 0.13 235); /* el único acento: un celeste profundo */
-  --accent-ink: oklch(0.99 0 0);
-  --baja: oklch(0.55 0.14 150);
-  --sube: oklch(0.56 0.19 27);
-  --baja-fill: oklch(0.55 0.14 150 / 0.12);
-  --sube-fill: oklch(0.56 0.19 27 / 0.12);
+  /* Crema cálido. Texto café oscuro (no negro) con más contraste que antes en los secundarios. */
+  --canvas: oklch(0.966 0.017 86);
+  --ink: oklch(0.24 0.022 55);
+  --ink-2: oklch(0.24 0.022 55 / 0.68);
+  --ink-3: oklch(0.24 0.022 55 / 0.47);
+  --hairline: oklch(0.3 0.03 60 / 0.12);
+  --fill: oklch(0.35 0.04 65 / 0.065);
+  --fill-2: oklch(0.35 0.04 65 / 0.11);
+  --accent: oklch(0.5 0.12 238); /* el único acento: celeste profundo, legible sobre crema */
+  --accent-ink: oklch(0.99 0.005 85);
+  --baja: oklch(0.51 0.13 152);
+  --sube: oklch(0.54 0.18 30);
+  --baja-fill: oklch(0.51 0.13 152 / 0.12);
+  --sube-fill: oklch(0.54 0.18 30 / 0.11);
 
-  /* Vidrio */
-  --glass-bg: oklch(1 0 0 / 0.55);
-  --glass-bg-thick: oklch(1 0 0 / 0.72);
-  --glass-edge: oklch(1 0 0 / 0.65);
-  --glass-highlight: oklch(1 0 0 / 0.7);
-  --glass-shadow: 0 1px 1px oklch(0.3 0.02 60 / 0.04), 0 12px 32px -12px oklch(0.3 0.02 60 / 0.18);
-  --noise-opacity: 0.05;
+  /* Vidrio: más opaco y cremoso; sobre fondo claro el blur solo no alcanza para separar. */
+  --glass-bg: oklch(0.995 0.01 88 / 0.64);
+  --glass-bg-thick: oklch(0.99 0.012 86 / 0.82);
+  --glass-edge: oklch(1 0 0 / 0.85);
+  --glass-highlight: oklch(1 0 0 / 0.95);
+  --glass-shadow: 0 1px 2px oklch(0.4 0.04 60 / 0.07), 0 18px 44px -20px oklch(0.42 0.05 60 / 0.28);
+  --noise-opacity: 0.035;
 
-  /* Formas del fondo */
-  --blob-1: oklch(0.86 0.05 70); /* arena */
-  --blob-2: oklch(0.8 0.025 60); /* piedra */
-  --blob-3: oklch(0.84 0.06 225); /* toque de celeste */
-  --blob-4: oklch(0.9 0.04 40);
+  /* Formas del fondo: manteca, bizcocho y durazno suave; el celeste queda como un susurro. */
+  --blob-1: oklch(0.92 0.065 88); /* manteca */
+  --blob-2: oklch(0.87 0.05 68); /* bizcocho */
+  --blob-3: oklch(0.92 0.028 215); /* toque de celeste */
+  --blob-4: oklch(0.93 0.045 58); /* durazno */
 }
 
 /* ---------- Tema oscuro ----------

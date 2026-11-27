@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
 
 import { PriceChart, type Punto } from '@/components/ui/price-chart'
@@ -48,9 +49,22 @@ export default function Diseno() {
         <ThemeToggle />
       </header>
 
+      <div
+        role="note"
+        className="border-hairline bg-fill flex flex-wrap items-center justify-between gap-3 rounded-card border px-4 py-3 text-sm"
+      >
+        <p className="text-ink-2">
+          Catálogo de componentes con <strong className="text-ink">datos de ejemplo</strong>: nada
+          de esta página consulta la API.
+        </p>
+        <Link href="/" className="text-accent font-semibold">
+          Ir a la app con precios reales →
+        </Link>
+      </div>
+
       <Seccion titulo="Cifras">
         <div className="relative glass rounded-panel p-6 sm:p-8">
-          <p className="text-ink-2 text-sm font-medium">Tu canasta hoy</p>
+          <p className="text-ink-2 text-sm font-medium">Tu canasta hoy (ejemplo)</p>
           <Price value={precio} size="hero" className="mt-1" />
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <Delta value={0.042} label="este mes" variant="pill" />
