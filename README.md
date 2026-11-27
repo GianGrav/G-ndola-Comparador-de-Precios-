@@ -8,7 +8,7 @@ Tracker de precios de supermercados en Argentina. Ver [SPEC.md](SPEC.md).
 apps/
   api/      Fastify + TypeScript (etapa 2)
   ingest/   Python 3.12: ingesta de SEPA con polars + COPY a Postgres (etapa 1)
-  web/      Next.js (etapa 3, todavía no creado)
+  web/      Next.js (App Router) + Tailwind 4 + Motion (etapa 3)
 db/
   init/        SQL que corre al crear el contenedor (extensiones)
   migrations/  esquema (fuente de verdad), aplicado por `gondola-ingest migrar`
@@ -28,7 +28,23 @@ pnpm install
 pnpm db:up                         # Postgres 16 + PostGIS + pg_trgm
 (cd apps/ingest && uv sync)
 pnpm --filter @gondola/api dev     # http://localhost:3001/health
+pnpm --filter @gondola/web dev     # http://localhost:3000 (sistema de diseño en /diseno)
 ```
+
+## Web
+
+Referencia visual: Wallet, Stocks y Weather de iOS. El sistema de diseño está en
+[`globals.css`](apps/web/src/app/globals.css) (tokens) y
+[`components/ui`](apps/web/src/components/ui), con un catálogo vivo en `/diseno`.
+
+- **Vidrio con algo detrás**: `backdrop-filter` blur + saturate, borde interno, highlight y grano,
+  sobre formas desenfocadas en arena, piedra y celeste que derivan lento.
+- **Números protagonistas**: tabulares, con count-up por spring al cambiar.
+- **Color solo para datos**: verde baja, rojo sube, un único acento para la interacción.
+- **Light y dark** siguiendo al sistema, sin parpadeo (script antes del primer pintado).
+- **Ficha de producto como sheet** (ruta interceptada): se abre desde la búsqueda sin perder el
+  contexto, y por URL directa es una página completa. Gráfico estilo Stocks con scrub.
+- **Movimiento con springs** y respeto por `prefers-reduced-motion`.
 
 ## Ingesta de SEPA
 

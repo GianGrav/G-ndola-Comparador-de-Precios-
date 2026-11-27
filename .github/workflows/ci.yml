@@ -33,6 +33,7 @@ jobs:
       - run: pnpm exec eslint .
       - run: pnpm typecheck
       - run: pnpm --filter @gondola/api test
+      - run: pnpm --filter @gondola/web build
 
   ingest:
     runs-on: ubuntu-latest
