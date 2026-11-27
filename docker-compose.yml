@@ -1,0 +1,24 @@
+name: gondola
+
+services:
+  db:
+    # Postgres 16 + PostGIS (pg_trgm viene en contrib, incluido en la imagen)
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gondola}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gondola}
+      POSTGRES_DB: ${POSTGRES_DB:-gondola}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

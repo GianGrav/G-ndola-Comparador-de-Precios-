@@ -1,0 +1,28 @@
+# deps
+node_modules/
+.pnpm-store/
+.venv/
+__pycache__/
+*.pyc
+
+# build
+dist/
+.next/
+out/
+*.tsbuildinfo
+
+# env
+.env
+.env.*
+!.env.example
+
+# data (los ZIP de SEPA pesan GB, nunca al repo)
+data/
+*.zip
+!apps/ingest/tests/fixtures/*.zip
+
+# tooling
+.ruff_cache/
+.pytest_cache/
+.coverage
+.DS_Store
