@@ -1,13 +1,29 @@
-import Fastify from 'fastify'
+import { buildApp } from './app.js'
+import { loadConfig } from './config.js'
+import { createDb } from './db/client.js'
 
-const app = Fastify({ logger: true })
+const config = loadConfig()
+const { db, close } = createDb(config.DATABASE_URL)
+const app = await buildApp({
+  db,
+  corsOrigin: config.CORS_ORIGIN,
+  logger: { level: config.LOG_LEVEL },
+})
 
-// Placeholder de la etapa 0. En la etapa 2 suma la última corrida de ingesta.
-app.get('/health', async () => ({ status: 'ok' }))
+app.addHook('onClose', async () => {
+  await close()
+})
 
-const port = Number(process.env.API_PORT ?? 3001)
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    void app.close().then(() => process.exit(0))
+  })
+}
 
-app.listen({ port, host: '::' }).catch((err) => {
+try {
+  // '::' escucha en IPv4 e IPv6 (en Windows `localhost` resuelve a ::1).
+  await app.listen({ port: config.API_PORT, host: '::' })
+} catch (err) {
   app.log.error(err)
   process.exit(1)
-})
+}

@@ -64,6 +64,20 @@ def migrar(conn: psycopg.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> l
     return nuevas
 
 
+def refrescar_vistas(conn: psycopg.Connection) -> None:
+    """Refresca las vistas materializadas que dependen de precio_actual.
+
+    CONCURRENTLY deja leer la vista mientras se recalcula (la API no se queda sin datos), pero
+    no se puede usar la primera vez, cuando la vista todavía no tiene filas.
+    """
+    poblada = conn.execute(
+        "SELECT ispopulated FROM pg_matviews WHERE matviewname = 'precio_cadena_actual'"
+    ).fetchone()
+    conc = "CONCURRENTLY " if poblada and poblada[0] else ""
+    conn.execute(f"REFRESH MATERIALIZED VIEW {conc}precio_cadena_actual")
+    conn.commit()
+
+
 def asegurar_particion(conn: psycopg.Connection, fecha: date) -> str:
     """Crea la partición mensual de `precios` que contiene `fecha`, si no existe."""
     desde = fecha.replace(day=1)

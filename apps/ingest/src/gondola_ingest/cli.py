@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 
 from gondola_ingest import __version__
-from gondola_ingest.db import cargar_env, conectar, migrar
+from gondola_ingest.db import cargar_env, conectar, migrar, refrescar_vistas
 from gondola_ingest.pipeline import ingerir_zip
 from gondola_ingest.sepa import download
 from gondola_ingest.sepa.archive import fecha_del_zip
@@ -39,11 +39,16 @@ def _ingerir(zips: list[Path], zona_nombre: str) -> int:
                 (zona.nombre,),
             )
         }
+        nuevas = 0
         for fecha, z in por_fecha:
             if fecha in cargadas:
                 log.info("%s ya cargada para %s, se saltea", fecha, zona.nombre)
                 continue
             ingerir_zip(conn, z, zona, data_dir() / "work")
+            nuevas += 1
+        if nuevas:
+            log.info("refrescando vistas materializadas")
+            refrescar_vistas(conn)
     return 0
 
 

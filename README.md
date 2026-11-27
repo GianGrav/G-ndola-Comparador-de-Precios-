@@ -60,11 +60,49 @@ El formato real de los archivos y sus rarezas están en
 - **Fechas en orden.** El diff contra `precio_actual` exige cargar días en orden ascendente; una
   fecha anterior a la última cargada se rechaza.
 
+## API
+
+Fastify + Zod (validación de entrada y salida) + Drizzle (solo tipado: el esquema lo definen las
+migraciones SQL).
+
+| Endpoint                                             | Qué devuelve                                                          |
+| ---------------------------------------------------- | --------------------------------------------------------------------- |
+| `GET /health`                                        | Estado de la base y última corrida de ingesta                         |
+| `GET /productos?q=&ean=&page=`                       | Búsqueda por nombre o marca (tolera errores de tipeo) o por EAN       |
+| `GET /productos/:id`                                 | Precio actual por cadena (mín, máx, mediana) y variación 7/30/90 días |
+| `GET /productos/:id/historial?desde=&hasta=&cadena=` | Serie diaria por cadena (máx. 400 días, por defecto 90)               |
+| `GET /sucursales/cercanas?lat=&lng=&radio=`          | Sucursales dentro del radio (m), ordenadas por distancia              |
+| `GET /comparar?productos=ids&sucursales=ids`         | Matriz de precios vigentes y total por sucursal, con faltantes        |
+
+### Decisiones
+
+- **Búsqueda con `pg_trgm`** sobre `nombre + marca` sin tildes (`word_similarity` con umbral 0.5).
+  Una búsqueda de solo dígitos se trata como EAN.
+- **Sin tabla diaria de agregados.** La `precio_diario` de la spec quedó reducida a la vista
+  materializada `precio_cadena_actual` (precio de hoy por producto y cadena). El historial diario se
+  reconstruye a demanda desde `precios` cruzando los tramos de cada sucursal con los días pedidos.
+  Materializar una fila por producto, cadena y día serían ~55 M filas/año en AMBA.
+- **Tolerancia de 3 días.** Si un comercio falta en SEPA algún día, su último precio sigue contando
+  hasta 3 días; después la cadena desaparece del gráfico.
+- **Variación por cadena.** La variación de un producto es el promedio de la variación de la
+  mediana de cada cadena, para que no domine la cadena con más sucursales.
+
+### Latencia (datos reales de AMBA, 7,9 M precios vigentes, local)
+
+| Endpoint                   |   p50 |   p95 |
+| -------------------------- | ----: | ----: |
+| Búsqueda por nombre        | 26 ms | 29 ms |
+| Búsqueda por EAN           |  7 ms |  7 ms |
+| Ficha de producto          | 14 ms | 15 ms |
+| Historial 90 días          | 37 ms | 39 ms |
+| Sucursales cercanas (2 km) |  5 ms |  5 ms |
+| Comparar 10 × 10           |  4 ms | 14 ms |
+
 ## Calidad
 
 ```sh
 pnpm lint          # eslint + ruff
 pnpm format:check  # prettier
 pnpm typecheck
-pnpm test          # pytest (los tests de integración usan la base <DB>_test)
+pnpm test          # pytest + vitest (usan las bases <DB>_test y <DB>_test_api)
 ```
