@@ -10,6 +10,7 @@ import {
 import type { Db } from './db/client.js'
 import { compararRoutes } from './routes/comparar.js'
 import { healthRoutes } from './routes/health.js'
+import { mercadoRoutes } from './routes/mercado.js'
 import { productosRoutes } from './routes/productos.js'
 import { sucursalesRoutes } from './routes/sucursales.js'
 
@@ -46,6 +47,7 @@ export async function buildApp({ db, corsOrigin = '', logger = false }: AppOptio
 
   app.decorate('db', db)
   await app.register(healthRoutes)
+  await app.register(mercadoRoutes)
   await app.register(productosRoutes)
   await app.register(sucursalesRoutes)
   await app.register(compararRoutes)

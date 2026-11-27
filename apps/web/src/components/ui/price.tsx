@@ -62,10 +62,13 @@ export function Delta({
   value,
   label,
   variant = 'text',
+  decimales = 1,
 }: {
   value: number | null
   label?: string
   variant?: 'text' | 'pill'
+  /** 2 para variaciones chicas (índices): con 1, +0,01 % se ve como 0. */
+  decimales?: 1 | 2
 }) {
   if (value == null) {
     return (
@@ -74,8 +77,9 @@ export function Delta({
       </span>
     )
   }
-  const sube = value > 0.0005
-  const baja = value < -0.0005
+  const umbral = decimales === 2 ? 0.00005 : 0.0005
+  const sube = value > umbral
+  const baja = value < -umbral
   const color = sube ? 'text-sube' : baja ? 'text-baja' : 'text-ink-2'
   const fondo = sube ? 'bg-sube-fill' : baja ? 'bg-baja-fill' : 'bg-fill'
   const flecha = sube ? '▲' : baja ? '▼' : '='
@@ -88,8 +92,34 @@ export function Delta({
       <span className="text-[0.65em]" aria-hidden>
         {flecha}
       </span>
-      {formatoPorcentaje(value)}
+      {formatoPorcentaje(value, decimales)}
       {label && <span className="text-ink-3 font-normal">{label}</span>}
+    </span>
+  )
+}
+
+const enteros = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
+
+/**
+ * Cifra entera protagonista (cantidades, no precios) con count-up desde 0 al montarse y
+ * spring al cambiar. El texto inicial ya es el valor final: sin JS o con movimiento reducido,
+ * se ve el número correcto.
+ */
+export function Cifra({ value, className = '' }: { value: number; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const mv = useMotionValue(0)
+  const reducir = useReducedMotion()
+  useEffect(() => {
+    if (reducir) return
+    const pintar = (v: number) => {
+      if (ref.current) ref.current.textContent = enteros.format(Math.round(v))
+    }
+    const ctrl = animate(mv, value, { ...spring.number, onUpdate: pintar })
+    return () => ctrl.stop()
+  }, [value, mv, reducir])
+  return (
+    <span ref={ref} className={`num ${className}`}>
+      {enteros.format(value)}
     </span>
   )
 }

@@ -32,7 +32,14 @@ export function partesPrecio(valor: number): { entero: string; centavos: string 
 export const formatoPrecio = (v: number) =>
   `$ ${Number.isInteger(Math.round(v * 100) / 100) ? pesos.format(v) : pesosConCentavos.format(v)}`
 
-export const formatoPorcentaje = (v: number) => porcentaje.format(v).replace(/\s/g, ' ')
+const porcentaje2 = new Intl.NumberFormat('es-AR', {
+  style: 'percent',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: 'exceptZero',
+})
+export const formatoPorcentaje = (v: number, decimales: 1 | 2 = 1) =>
+  (decimales === 2 ? porcentaje2 : porcentaje).format(v).replace(/\s/g, ' ')
 
 const desdeIso = (iso: string) => new Date(`${iso}T00:00:00Z`)
 export const formatoFechaCorta = (iso: string) => fechaCorta.format(desdeIso(iso)).replace('.', '')
@@ -69,15 +76,23 @@ export function precioPorUnidad(
 export function nombreLegible(nombre: string): string {
   const limpio = nombre
     .replace(/\s+/g, ' ')
-    .replace(/\b(PAQ|BOT|CJA|SAQ|EST|PCK|BSA|LAT|DOY|FCO|POT|SOB)\b\.?/gi, '')
+    // Sufijo de Changomas: "BSA-3000-gr.", "LAT-473-cc."
+    .replace(/\s*\b[A-Z]{2,4}-\d+([.,]\d+)?-[a-z]{1,3}\.?/gi, '')
+    .replace(/\s*\.(\s*\.)+\s*$/, '') // ". . ." al final
+    .replace(/\b(PAQ|BOT|CJA|SAQ|EST|PCK|BSA|LAT|DOY|FCO|POT|SOB|POU|TTB|PET)\b\.?/gi, '')
     .replace(
-      /\b(X\s*)?\d+([.,]\d+)?\s*(GRM|GRS|GR|G|KGM|KG|KGR|ML|CC|LT|LTR|L|UNI|UN|U)\b\.?/gi,
+      /\b(X\s*)?\d+([.,]\d+)?\s*(GRM|GRS|GR|KGM|KG|KGR|ML|CC|CMQ|LT|LTR|L|UNI|UN|U)\b\.?/gi,
       '',
     )
     .replace(/\s+/g, ' ')
     .trim()
   const base = limpio || nombre.trim()
-  if (base !== base.toUpperCase()) return base
+  // "alim perro SABROSITOS cach": si la mayoría de las letras está en mayúscula, o hay palabras
+  // largas en mayúsculas mezcladas, se pasa todo a oración.
+  const letras = base.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g, '')
+  const mayus = letras.replace(/[^A-ZÁÉÍÓÚÑ]/g, '').length
+  const gritado = /\b[A-ZÁÉÍÓÚÑ]{4,}\b/.test(base)
+  if (letras.length > 0 && mayus / letras.length < 0.6 && !gritado) return base
   const minus = base.toLowerCase()
   return minus.charAt(0).toUpperCase() + minus.slice(1)
 }
@@ -122,3 +137,13 @@ export function nombreCadena(c: { nombre: string; slug: string }): string {
   if (conocido) return conocido
   return marcaLegible(c.nombre.replace(/^supermercados?\s+/i, '').trim()) ?? c.nombre
 }
+
+const compacto = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 })
+const enteros = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
+/** 7884713 → "7,9 M"; 1785 → "1785" queda "1.785". */
+export const formatoCompacto = (n: number) =>
+  n >= 100_000 ? compacto.format(n).replace(/\s/g, ' ') : enteros.format(n)
+
+/** Días entre dos fechas ISO. */
+export const diasEntre = (desde: string, hasta: string) =>
+  Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86_400_000)

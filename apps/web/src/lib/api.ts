@@ -57,6 +57,42 @@ export interface Health {
   ultimaIngestaOk: string | null
 }
 
+export interface Movimiento {
+  id: number
+  ean: string
+  nombre: string
+  marca: string | null
+  cantidad: number | null
+  unidad: string | null
+  precioDesde: number
+  variacion: number
+  comercios: number
+}
+
+export type Periodo = '7' | '30'
+export type TipoProducto = 'consumo' | 'todos'
+
+export interface Mercado {
+  periodo: Periodo
+  hoy: string
+  base: string
+  resumen: {
+    precios: number
+    productos: number
+    sucursales: number
+    cadenas: number
+    subasHoy: number
+    bajasHoy: number
+    indice: number | null
+    productosIndice: number
+    pctSubieron: number | null
+    pctBajaron: number | null
+  }
+  subieron: Movimiento[]
+  bajaron: Movimiento[]
+  cadenas: { cadena: Cadena; variacion: number; pctSubieron: number | null; productos: number }[]
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -95,4 +131,6 @@ export const api = {
       signal,
     }),
   health: () => get<Health>('/health', DIARIO),
+  mercado: (periodo: Periodo = '7', tipo: TipoProducto = 'consumo', signal?: AbortSignal) =>
+    get<Mercado>(`/mercado?periodo=${periodo}&tipo=${tipo}`, { ...DIARIO, signal }),
 }

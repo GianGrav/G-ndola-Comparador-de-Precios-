@@ -90,3 +90,26 @@ def test_fecha_anterior_falla_y_queda_registrada(conn: psycopg.Connection, tmp_p
         "SELECT estado, error FROM ingest_runs ORDER BY id DESC LIMIT 1"
     ).fetchone()
     assert estado == "error" and "FechaAnterior" in error
+
+
+def test_vistas_de_mercado(conn: psycopg.Connection, tmp_path: Path) -> None:
+    from gondola_ingest.db import refrescar_vistas
+
+    _ingerir(conn, tmp_path, D1, comercios_dia1())
+    _ingerir(conn, tmp_path, D2, comercios_dia2())
+    refrescar_vistas(conn)
+
+    hoy, base7, subas, bajas = conn.execute(
+        "SELECT hoy, base7, subas_hoy, bajas_hoy FROM resumen_mercado"
+    ).fetchone()
+    # Con dos días cargados la base es el primero; hoy solo cambió la yerba en suc 10 (sube).
+    assert (hoy, base7, subas, bajas) == (D2, D1, 1, 0)
+
+    v = conn.execute(
+        """SELECT vpc.mediana_hoy, vpc.mediana_b7 FROM variacion_producto_cadena vpc
+           JOIN productos p ON p.id = vpc.producto_id
+           JOIN cadenas c ON c.id = vpc.cadena_id
+           WHERE p.ean = %s AND c.slug = 'vea'""",
+        (YERBA,),
+    ).fetchone()
+    assert v == (2700.0, 2500.0)

@@ -152,3 +152,24 @@ describe('GET /comparar', () => {
     expect((await get('/comparar?productos=1')).statusCode).toBe(400)
   })
 })
+
+describe('GET /mercado', () => {
+  it('devuelve el resumen con la fecha base real', async () => {
+    const r = await get('/mercado')
+    expect(r.statusCode).toBe(200)
+    const body = r.json()
+    // La primera corrida cargada es del 26: con menos de 7 días, la base es esa.
+    expect(body).toMatchObject({ periodo: '7', hoy: HOY, base: '2026-11-26' })
+    expect(body.resumen).toMatchObject({ precios: 4, productos: 2, cadenas: 2 })
+  })
+
+  it('no rankea productos con menos de 3 comercios', async () => {
+    const body = (await get('/mercado?tipo=todos')).json()
+    expect(body.subieron).toEqual([])
+    expect(body.bajaron).toEqual([])
+  })
+
+  it('valida el período', async () => {
+    expect((await get('/mercado?periodo=15')).statusCode).toBe(400)
+  })
+})

@@ -49,5 +49,14 @@ export async function sembrar(sql: postgres.Sql) {
   await sql`INSERT INTO ingest_runs (fuente, fecha, zona, estado, terminado_at, duracion_ms, filas, filas_cambios)
             VALUES ('sepa', '2026-11-26', 'amba', 'ok', now(), 1000, 4, 4),
                    ('sepa', ${HOY}, 'amba', 'ok', now(), 1200, 4, 1)`
-  await sql`REFRESH MATERIALIZED VIEW precio_cadena_actual`
+  for (const vista of [
+    'precio_cadena_actual',
+    'fechas_mercado',
+    'variacion_producto_cadena',
+    'variacion_producto',
+    'variacion_cadena',
+    'resumen_mercado',
+  ]) {
+    await sql.unsafe(`REFRESH MATERIALIZED VIEW ${vista}`)
+  }
 }

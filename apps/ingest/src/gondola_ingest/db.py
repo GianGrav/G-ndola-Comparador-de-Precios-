@@ -64,18 +64,33 @@ def migrar(conn: psycopg.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> l
     return nuevas
 
 
-def refrescar_vistas(conn: psycopg.Connection) -> None:
-    """Refresca las vistas materializadas que dependen de precio_actual.
+# Vistas materializadas en orden de dependencia (cada una lee de las anteriores).
+VISTAS = [
+    "precio_cadena_actual",
+    "fechas_mercado",
+    "variacion_producto_cadena",
+    "variacion_producto",
+    "variacion_cadena",
+    "resumen_mercado",
+]
 
-    CONCURRENTLY deja leer la vista mientras se recalcula (la API no se queda sin datos), pero
-    no se puede usar la primera vez, cuando la vista todavía no tiene filas.
+
+def refrescar_vistas(conn: psycopg.Connection) -> None:
+    """Refresca las vistas materializadas, en orden de dependencia.
+
+    CONCURRENTLY deja leer cada vista mientras se recalcula (la API no se queda sin datos), pero
+    no se puede usar cuando la vista todavía no tiene filas.
     """
-    poblada = conn.execute(
-        "SELECT ispopulated FROM pg_matviews WHERE matviewname = 'precio_cadena_actual'"
-    ).fetchone()
-    conc = "CONCURRENTLY " if poblada and poblada[0] else ""
-    conn.execute(f"REFRESH MATERIALIZED VIEW {conc}precio_cadena_actual")
-    conn.commit()
+    existentes = {
+        nombre: poblada
+        for nombre, poblada in conn.execute("SELECT matviewname, ispopulated FROM pg_matviews")
+    }
+    for vista in VISTAS:
+        if vista not in existentes:
+            continue
+        conc = "CONCURRENTLY " if existentes[vista] else ""
+        conn.execute(f"REFRESH MATERIALIZED VIEW {conc}{vista}")  # nombres fijos, no input
+        conn.commit()
 
 
 def asegurar_particion(conn: psycopg.Connection, fecha: date) -> str:
