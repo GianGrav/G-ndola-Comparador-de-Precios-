@@ -67,6 +67,7 @@ def migrar(conn: psycopg.Connection, migrations_dir: Path = MIGRATIONS_DIR) -> l
 # Vistas materializadas en orden de dependencia (cada una lee de las anteriores).
 VISTAS = [
     "precio_cadena_actual",
+    "precio_dudoso",
     "fechas_mercado",
     "variacion_producto_cadena",
     "variacion_producto",

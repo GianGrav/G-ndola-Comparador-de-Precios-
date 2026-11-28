@@ -1,6 +1,7 @@
 'use client'
 
-import { Tag } from '@phosphor-icons/react'
+import { ArrowDown, Tag, Warning } from '@phosphor-icons/react'
+import Link from 'next/link'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 
@@ -9,7 +10,7 @@ import { PriceChart, type Punto } from '@/components/ui/price-chart'
 import { Delta, Price } from '@/components/ui/price'
 import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api, type Historial, type Producto } from '@/lib/api'
+import { api, type Alternativa, type Historial, type PrecioCadena, type Producto } from '@/lib/api'
 import {
   formatoFechaLarga,
   formatoPrecio,
@@ -66,6 +67,12 @@ function serie(h: Historial | null, cadena: string | null): Punto[] {
     .map(([fecha, valor]) => ({ fecha, valor }))
 }
 
+/**
+ * "Desde" de una cadena: su sucursal más barata, salvo que esté por debajo de la mitad de la
+ * mediana de la cadena (un precio así de una sola sucursal es un error de carga).
+ */
+const desde = (p: PrecioCadena) => (p.min >= p.mediana * 0.5 ? p.min : p.mediana)
+
 export function ProductoDetalle({ producto }: { producto: Producto }) {
   const [rango, setRango] = useState<Rango>('30')
   const [cadena, setCadena] = useState<string | null>(null)
@@ -83,9 +90,17 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
   }, [producto.id, producto.fechaDatos, rango])
 
   const puntos = useMemo(() => serie(historial, cadena), [historial, cadena])
-  const masBarato = producto.precios[0]
-  const cadenaActiva = cadena ? producto.precios.find((p) => p.cadena.slug === cadena) : undefined
-  const precioActual = cadenaActiva ? cadenaActiva.min : masBarato?.min
+  // Confiables primero y del más barato al más caro; los dudosos al final.
+  const precios = useMemo(
+    () =>
+      [...producto.precios].sort(
+        (a, b) => Number(a.dudoso) - Number(b.dudoso) || desde(a) - desde(b),
+      ),
+    [producto.precios],
+  )
+  const masBarato = precios.find((p) => !p.dudoso)
+  const cadenaActiva = cadena ? precios.find((p) => p.cadena.slug === cadena) : undefined
+  const precioActual = cadenaActiva ? desde(cadenaActiva) : masBarato && desde(masBarato)
   const valor = scrub?.valor ?? precioActual ?? null
   const variacionRango =
     puntos.length > 1 ? (scrub ?? puntos.at(-1)!).valor / puntos[0]!.valor - 1 : null
@@ -158,9 +173,9 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
           <p className="text-ink-3 text-xs">precio más bajo · rango entre sucursales</p>
         </div>
         <ol className="divide-hairline divide-y">
-          {producto.precios.map((p, i) => {
+          {precios.map((p) => {
             const activa = cadena === p.cadena.slug
-            const promo = p.minConPromo < p.min
+            const promo = p.minConPromo < desde(p) && p.minConPromo >= p.mediana * 0.5
             return (
               <li key={p.cadena.id}>
                 <button
@@ -169,25 +184,38 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
                   aria-pressed={activa}
                   className={`-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3 rounded-card px-3 py-3 text-left transition-colors ${
                     activa ? 'bg-fill' : 'hover:bg-fill'
-                  }`}
+                  } ${p.dudoso ? 'text-ink-2' : ''}`}
                 >
                   <Monograma nombre={nombreCadena(p.cadena)} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">
+                    <p className="nombre truncate">
                       {nombreCadena(p.cadena)}
-                      {i === 0 && (
-                        <span className="bg-baja-fill text-baja ml-2 rounded-chip px-1.5 py-0.5 align-[2px] text-[11px] font-semibold">
+                      {p === masBarato && (
+                        <span className="bg-baja-fill text-baja meta ml-2 rounded-chip px-1.5 py-0.5 align-[2px]">
                           Más barato
+                        </span>
+                      )}
+                      {p.dudoso && (
+                        <span
+                          className="bg-sube-fill text-sube meta ml-2 inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 align-[2px]"
+                          title="Muy lejos de lo que cobran las demás cadenas: probable error de carga. No cuenta para comparar."
+                        >
+                          <Warning size={11} weight="bold" /> Dudoso
                         </span>
                       )}
                     </p>
                     <p className="text-ink-3 num text-xs">
-                      {p.sucursales} {p.sucursales === 1 ? 'sucursal' : 'sucursales'}
-                      {p.max > p.min && ` · hasta ${formatoPrecio(p.max)}`}
+                      {p.dudoso && p.referencia != null
+                        ? `Las demás cadenas: ~${formatoPrecio(p.referencia)}`
+                        : `${p.sucursales} ${p.sucursales === 1 ? 'sucursal' : 'sucursales'}${
+                            p.max > desde(p) ? ` · hasta ${formatoPrecio(p.max)}` : ''
+                          }`}
                     </p>
                   </div>
                   <div className="text-right">
-                    <Price value={p.min} size="sm" />
+                    <span className={p.dudoso ? 'line-through decoration-1' : ''}>
+                      <Price value={desde(p)} size="sm" />
+                    </span>
                     {promo && (
                       <p className="text-accent num flex items-center justify-end gap-1 text-xs font-medium">
                         <Tag size={12} weight="fill" /> {formatoPrecio(p.minConPromo)} con promo
@@ -203,7 +231,56 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
           <p className="text-ink-2 text-sm">Ninguna sucursal de AMBA informa este producto hoy.</p>
         )}
       </section>
+
+      <Alternativas productoId={producto.id} />
     </article>
+  )
+}
+
+/** "Más barato por kilo": productos parecidos del mismo subrubro que convienen más. */
+function Alternativas({ productoId }: { productoId: number }) {
+  const [items, setItems] = useState<Alternativa[] | null>(null)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    api
+      .alternativas(productoId, ctrl.signal)
+      .then((r) => setItems(r.items))
+      .catch(() => setItems([]))
+    return () => ctrl.abort()
+  }, [productoId])
+  if (!items || items.length === 0) return null
+  return (
+    <section className="mt-8" aria-labelledby="alternativas">
+      <h2 id="alternativas" className="font-display text-lg font-semibold">
+        Más barato por kilo
+      </h2>
+      <p className="text-ink-3 mb-3 text-xs">
+        Parecidos, del mismo rubro, comparados por kilo o litro (precio típico en AMBA).
+      </p>
+      <ul className="space-y-2">
+        {items.map((a) => (
+          <li
+            key={a.id}
+            className="bg-fill flex items-center gap-3 rounded-card py-2.5 pr-2.5 pl-4"
+          >
+            <Link href={`/producto/${a.id}`} className="min-w-0 flex-1">
+              <p className="nombre line-clamp-2 text-sm">{nombreLegible(a.nombre, a.marca)}</p>
+              <p className="text-ink-3 meta mt-0.5">
+                <span className="text-ink-2">{formatoPresentacion(a.cantidad, a.unidad)}</span>
+                {' · '}
+                {formatoPrecio(a.precioTipico)} · {formatoPrecio(a.porUnidad)}/
+                {a.unidad === 'g' ? 'kg' : 'L'}
+              </p>
+            </Link>
+            <span className="bg-baja-fill text-baja num flex shrink-0 items-center gap-0.5 rounded-full px-2 py-1 text-xs font-semibold">
+              <ArrowDown size={11} weight="bold" />
+              {Math.round(a.ahorro * 100)}%
+            </span>
+            <AgregarACanasta productoId={a.id} variante="compacto" />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

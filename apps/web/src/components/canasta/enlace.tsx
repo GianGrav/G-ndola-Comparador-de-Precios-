@@ -1,6 +1,6 @@
 'use client'
 
-import { Basket } from '@phosphor-icons/react'
+import { Basket, ChartLineUp, MapPin } from '@phosphor-icons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import Link from 'next/link'
 
@@ -9,6 +9,23 @@ import { nombreCadena } from '@/lib/format'
 import { spring } from '@/lib/motion'
 
 import { useCanasta } from './contexto'
+
+/** Navegación del encabezado en desktop (en mobile está la tab bar). */
+export function NavPrincipal() {
+  const clase =
+    'text-ink-2 hover:text-ink hover:bg-fill etiqueta hidden items-center gap-1.5 rounded-full px-3 py-2 text-[12px] transition-colors sm:flex'
+  return (
+    <nav aria-label="Secciones" className="flex items-center gap-1">
+      <Link href="/cerca" className={clase}>
+        <MapPin size={16} /> Cerca tuyo
+      </Link>
+      <Link href="/datos" className={clase}>
+        <ChartLineUp size={16} /> Datos
+      </Link>
+      <EnlaceCanasta />
+    </nav>
+  )
+}
 
 /** Acceso a la canasta en el encabezado (desktop; en mobile está la tab bar). */
 export function EnlaceCanasta() {

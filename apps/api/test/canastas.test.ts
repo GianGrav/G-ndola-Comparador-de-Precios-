@@ -74,6 +74,29 @@ describe('canastas', () => {
     expect(c.items[0].categoria).toBe('almacen')
   })
 
+  it('calcula la canasta en las sucursales cercanas, con sus precios', async () => {
+    const { id } = await nuevaCanasta()
+    // Cerca del Obelisco: Disco Obelisco tiene todo; DIA Congreso solo la yerba.
+    const r = await req('GET', `/canastas/${id}/cerca?lat=-34.605&lng=-58.385&radio=2000`)
+    expect(r.statusCode).toBe(200)
+    const { items, sucursales } = r.json()
+    expect(items).toBe(2)
+    expect(sucursales.map((s: { nombre: string }) => s.nombre)).toEqual([
+      'Disco Obelisco',
+      'DIA Congreso',
+    ])
+    expect(sucursales[0]).toMatchObject({ total: 2 * 2750 + 1200, totalConPromos: 2 * 2600 + 1200 })
+    expect(sucursales[1]).toMatchObject({ total: 2 * 2400, tiene: [ids.yerba] })
+    expect(sucursales[0].distanciaM).toBeLessThan(1000)
+  })
+
+  it('no sugiere alternativas si no hay parecidos más baratos', async () => {
+    const { id } = await nuevaCanasta()
+    const r = await req('GET', `/canastas/${id}/alternativas`)
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toEqual({ items: [] })
+  })
+
   it('vacía la canasta sin perder el id', async () => {
     const { id } = await nuevaCanasta()
     const r = await req('DELETE', `/canastas/${id}/items`)

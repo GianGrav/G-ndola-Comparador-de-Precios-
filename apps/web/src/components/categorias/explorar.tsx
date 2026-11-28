@@ -6,11 +6,12 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
 import { AgregarACanasta } from '@/components/canasta/agregar'
+import { LineaProducto } from '@/components/ui/linea-producto'
 import { Price } from '@/components/ui/price'
 import { Segmented } from '@/components/ui/segmented'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type OrdenExplorar, type ProductoResumen, type Rubro } from '@/lib/api'
-import { formatoPresentacion, marcaLegible, nombreLegible, precioPorUnidad } from '@/lib/format'
+import { marcaLegible, nombreLegible, precioPorUnidad } from '@/lib/format'
 import { spring } from '@/lib/motion'
 
 const ORDENES = [
@@ -209,15 +210,13 @@ function Fila({ p, i }: { p: ProductoResumen; i: number }) {
         <motion.p layoutId={`nombre-${p.id}`} className="nombre line-clamp-2 text-[15px]">
           {nombreLegible(p.nombre, p.marca)}
         </motion.p>
-        <p className="text-ink-3 meta mt-1 truncate">
-          {[
-            marcaLegible(p.marca),
-            formatoPresentacion(p.cantidad, p.unidad),
-            `${p.cadenas} ${p.cadenas === 1 ? 'cadena' : 'cadenas'}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        <LineaProducto
+          className="mt-1"
+          marca={p.marca}
+          cantidad={p.cantidad}
+          unidad={p.unidad}
+          extra={`${p.cadenas} ${p.cadenas === 1 ? 'cadena' : 'cadenas'}`}
+        />
       </Link>
       {p.precioDesde != null && (
         <div className="shrink-0 text-right">

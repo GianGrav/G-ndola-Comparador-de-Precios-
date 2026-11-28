@@ -199,6 +199,18 @@ describe('categorías', () => {
     expect(marca.json().items.map((p: { id: number }) => p.id)).toEqual([ids.yerba])
   })
 
+  it('marca la ficha sin precios dudosos (hacen falta 3+ cadenas para juzgar)', async () => {
+    const { precios } = (await get(`/productos/${ids.yerba}`)).json()
+    expect(precios.every((p: { dudoso: boolean }) => !p.dudoso)).toBe(true)
+    expect((await get(`/productos/${ids.yerba}/alternativas`)).json()).toEqual({ items: [] })
+  })
+
+  it('arma el índice por rubro', async () => {
+    const r = await get('/mercado/rubros?periodo=7')
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toMatchObject({ periodo: '7', super: { productos: 0 }, rubros: [] })
+  })
+
   it('detalla un rubro con subrubros y marcas', async () => {
     const r = await get('/categorias/lacteos')
     expect(r.statusCode).toBe(200)

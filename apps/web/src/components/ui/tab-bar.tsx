@@ -1,6 +1,6 @@
 'use client'
 
-import { Basket, ChartLineUp, House, type Icon } from '@phosphor-icons/react'
+import { Basket, ChartLineUp, House, MapPin, type Icon } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -10,8 +10,9 @@ import { spring } from '@/lib/motion'
 
 const ITEMS: { href: string; label: string; icon: Icon; pronto?: boolean }[] = [
   { href: '/', label: 'Inicio', icon: House },
+  { href: '/cerca', label: 'Cerca', icon: MapPin },
   { href: '/canasta', label: 'Canasta', icon: Basket },
-  { href: '/datos', label: 'Datos', icon: ChartLineUp, pronto: true },
+  { href: '/datos', label: 'Datos', icon: ChartLineUp },
 ]
 
 /** Tab bar flotante, solo en mobile. */
@@ -46,7 +47,7 @@ export function TabBar() {
             <span className="etiqueta relative text-[10px]">{label}</span>
           </>
         )
-        const clase = `relative flex w-[4.5rem] flex-col items-center gap-0.5 rounded-full py-1.5 ${
+        const clase = `relative flex w-[4.25rem] flex-col items-center gap-0.5 rounded-full py-1.5 ${
           activo ? 'text-ink' : 'text-ink-2'
         }`
         return pronto ? (

@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
-import { EnlaceCanasta } from '@/components/canasta/enlace'
+import { NavPrincipal } from '@/components/canasta/enlace'
 import { Explorar } from '@/components/categorias/explorar'
 import { iconoCategoria } from '@/components/categorias/iconos'
 import { ThemeToggle } from '@/components/ui/theme'
@@ -45,7 +45,7 @@ export default async function RubroPagina({ params, searchParams }: Props) {
           <ArrowLeft size={16} weight="bold" /> Inicio
         </Link>
         <div className="flex items-center gap-2">
-          <EnlaceCanasta />
+          <NavPrincipal />
           <ThemeToggle />
         </div>
       </header>

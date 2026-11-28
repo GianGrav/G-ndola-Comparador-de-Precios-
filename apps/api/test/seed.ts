@@ -56,6 +56,7 @@ export async function sembrar(sql: postgres.Sql) {
                    ('sepa', ${HOY}, 'amba', 'ok', now(), 1200, 4, 1)`
   for (const vista of [
     'precio_cadena_actual',
+    'precio_dudoso',
     'fechas_mercado',
     'variacion_producto_cadena',
     'variacion_producto',

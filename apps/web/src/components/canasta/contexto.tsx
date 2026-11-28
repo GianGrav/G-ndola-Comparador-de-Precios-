@@ -24,6 +24,8 @@ interface Valor {
   quitar: (productoId: number) => Promise<void>
   renombrar: (nombre: string) => Promise<void>
   vaciar: () => Promise<void>
+  /** Cambia un producto por otro (alternativa más barata) con la misma cantidad. */
+  reemplazar: (viejo: number, nuevo: number, cantidad: number) => Promise<void>
 }
 
 const Ctx = createContext<Valor | null>(null)
@@ -108,6 +110,19 @@ export function CanastaProvider({ children }: { children: ReactNode }) {
     await ejecutar(() => canastaApi.vaciar(actual.id))
   }, [canasta, ejecutar])
 
+  const reemplazar = useCallback(
+    async (viejo: number, nuevo: number, cantidad: number) => {
+      const actual = canasta
+      if (!actual) return
+      setCanasta({ ...actual, items: actual.items.filter((i) => i.productoId !== viejo) })
+      await ejecutar(async () => {
+        await canastaApi.quitarItem(actual.id, viejo)
+        return canastaApi.ponerItem(actual.id, nuevo, cantidad)
+      })
+    },
+    [canasta, ejecutar],
+  )
+
   const valor = useMemo<Valor>(
     () => ({
       canasta,
@@ -118,8 +133,9 @@ export function CanastaProvider({ children }: { children: ReactNode }) {
       quitar,
       renombrar,
       vaciar,
+      reemplazar,
     }),
-    [canasta, cargando, error, poner, quitar, renombrar, vaciar],
+    [canasta, cargando, error, poner, quitar, renombrar, vaciar, reemplazar],
   )
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

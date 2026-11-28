@@ -4,6 +4,7 @@ gondola-ingest migrar
 gondola-ingest sepa [--dias 7] [--zona amba]      # descarga de datos.gob.ar y carga
 gondola-ingest archivo ZIP [ZIP ...] [--zona amba] # carga ZIPs locales
 gondola-ingest ipc                                # IPC del INDEC
+gondola-ingest diaria [--conservar 7]             # lo de todos los días: SEPA + IPC + limpieza
 """
 
 from __future__ import annotations
@@ -54,6 +55,42 @@ def _ingerir(zips: list[Path], zona_nombre: str) -> int:
     return 0
 
 
+def _sepa(dias: int, zona: str) -> int:
+    with download.cliente() as client:
+        recursos = download.listar_recursos(client)[-max(1, min(dias, 7)) :]
+        zips = [download.descargar(client, r, data_dir() / "sepa") for r in recursos]
+    return _ingerir(zips, zona)
+
+
+def limpiar_zips(carpeta: Path, conservar: int) -> list[Path]:
+    """Borra los ZIP de SEPA más viejos y deja los `conservar` más recientes.
+
+    Cada ZIP pesa cientos de MB y una vez cargado ya no hace falta: los precios quedan en la base.
+    """
+    zips = sorted(carpeta.glob("sepa_*.zip"))
+    viejos = zips[:-conservar] if conservar > 0 else zips
+    for z in viejos:
+        z.unlink()
+        log.info("borrado %s", z.name)
+    return viejos
+
+
+def _diaria(zona: str, conservar: int) -> int:
+    """La corrida de todos los días, pensada para una tarea programada.
+
+    Baja los últimos 3 días de SEPA (los ya cargados se saltean, así se recupera solo si un día
+    falló), actualiza el IPC y borra ZIPs viejos. Un error del IPC no frena lo demás.
+    """
+    codigo = _sepa(3, zona)
+    try:
+        with conectar() as conn, download.cliente() as client:
+            actualizar_ipc(conn, client)
+    except Exception:  # el IPC es secundario: que no tape una carga de precios exitosa
+        log.exception("no se pudo actualizar el IPC")
+    limpiar_zips(data_dir() / "sepa", conservar)
+    return codigo
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gondola-ingest")
     parser.add_argument("--version", action="version", version=__version__)
@@ -62,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("migrar", help="aplica las migraciones pendientes")
 
     p_sepa = sub.add_parser("sepa", help="descarga los ZIP de SEPA y los carga")
-    p_sepa.add_argument("--dias", type=int, default=1, help="cuÃ¡ntos dÃ­as bajar (mÃ¡x. 7)")
+    p_sepa.add_argument("--dias", type=int, default=1, help="cuántos días bajar (máx. 7)")
     p_sepa.add_argument("--zona", choices=sorted(ZONAS), default="amba")
 
     p_arch = sub.add_parser("archivo", help="carga ZIPs de SEPA ya descargados")
@@ -70,6 +107,12 @@ def main(argv: list[str] | None = None) -> int:
     p_arch.add_argument("--zona", choices=sorted(ZONAS), default="amba")
 
     sub.add_parser("ipc", help="baja el IPC del INDEC (series de datos.gob.ar)")
+
+    p_diaria = sub.add_parser("diaria", help="SEPA de los últimos días + IPC + limpieza de ZIPs")
+    p_diaria.add_argument("--zona", choices=sorted(ZONAS), default="amba")
+    p_diaria.add_argument(
+        "--conservar", type=int, default=7, help="cuántos ZIP de SEPA dejar en disco"
+    )
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -83,10 +126,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "archivo":
         return _ingerir(args.zips, args.zona)
     if args.cmd == "sepa":
-        with download.cliente() as client:
-            recursos = download.listar_recursos(client)[-max(1, min(args.dias, 7)) :]
-            zips = [download.descargar(client, r, data_dir() / "sepa") for r in recursos]
-        return _ingerir(zips, args.zona)
+        return _sepa(args.dias, args.zona)
+    if args.cmd == "diaria":
+        return _diaria(args.zona, args.conservar)
     if args.cmd == "ipc":
         with conectar() as conn, download.cliente() as client:
             migrar(conn)

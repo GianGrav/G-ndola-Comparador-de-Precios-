@@ -28,6 +28,37 @@ export interface PrecioCadena {
   mediana: number
   minConPromo: number
   sucursales: number
+  /** Probable error de carga: se muestra marcado y no cuenta como "más barato". */
+  dudoso: boolean
+  referencia: number | null
+}
+
+export interface Alternativa {
+  id: number
+  nombre: string
+  marca: string | null
+  cantidad: number
+  unidad: string
+  precioTipico: number
+  /** Precio típico por kilo o litro. */
+  porUnidad: number
+  cadenas: number
+  /** Cuánto más barato por kilo o litro (0,18 = 18 %). */
+  ahorro: number
+}
+
+export interface SucursalCercana {
+  id: number
+  nombre: string
+  direccion: string | null
+  localidad: string | null
+  lat: number
+  lng: number
+  distanciaM: number
+  cadena: Cadena
+  total: number
+  totalConPromos: number
+  tiene: number[]
 }
 
 export interface Producto extends Omit<ProductoResumen, 'precioDesde' | 'cadenas'> {
@@ -116,6 +147,31 @@ export interface Mercado {
   cadenas: { cadena: Cadena; variacion: number; pctSubieron: number | null; productos: number }[]
 }
 
+export interface IndiceRubros {
+  periodo: Periodo
+  super: { variacion: number | null; productos: number }
+  rubros: {
+    slug: string
+    nombre: string
+    super: boolean
+    variacion: number | null
+    pctSubieron: number | null
+    pctBajaron: number | null
+    productos: number
+  }[]
+}
+
+export interface SerieIpc {
+  clave: string
+  nombre: string
+  meses: {
+    mes: string
+    indice: number
+    variacionMensual: number | null
+    variacionInteranual: number | null
+  }[]
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -157,6 +213,12 @@ export const api = {
   mercado: (periodo: Periodo = '7', categoria: FiltroCategoria = 'super', signal?: AbortSignal) =>
     get<Mercado>(`/mercado?periodo=${periodo}&categoria=${categoria}`, { ...DIARIO, signal }),
   categorias: () => get<{ items: Categoria[] }>('/categorias', DIARIO),
+  indiceRubros: (periodo: Periodo = '7') =>
+    get<IndiceRubros>(`/mercado/rubros?periodo=${periodo}`, DIARIO),
+  ipc: (desde: string) =>
+    get<{ series: SerieIpc[] }>(`/ipc?desde=${desde}&series=general,alimentos`, DIARIO),
+  alternativas: (id: number, signal?: AbortSignal) =>
+    get<{ items: Alternativa[] }>(`/productos/${id}/alternativas`, { ...DIARIO, signal }),
   rubro: (slug: string, subcategoria?: string | null, signal?: AbortSignal) =>
     get<Rubro>(
       `/categorias/${slug}${subcategoria ? `?subcategoria=${encodeURIComponent(subcategoria)}` : ''}`,
@@ -240,6 +302,16 @@ export const canastaApi = {
     enviar<Canasta>('DELETE', `/canastas/${id}/items/${productoId}`),
   renombrar: (id: string, nombre: string) =>
     enviar<Canasta>('PATCH', `/canastas/${id}`, { nombre }),
+  alternativas: (id: string) =>
+    get<{ items: { productoId: number; alternativa: Alternativa }[] }>(
+      `/canastas/${id}/alternativas`,
+      { cache: 'no-store' },
+    ),
+  cerca: (id: string, lat: number, lng: number, radio: number, signal?: AbortSignal) =>
+    get<{ items: number; sucursales: SucursalCercana[] }>(
+      `/canastas/${id}/cerca?lat=${lat}&lng=${lng}&radio=${radio}`,
+      { cache: 'no-store', signal },
+    ),
   vaciar: (id: string) => enviar<Canasta>('DELETE', `/canastas/${id}/items`),
   evolucion: (id: string, dias = 30) =>
     get<EvolucionCanasta>(`/canastas/${id}/evolucion?dias=${dias}`, { cache: 'no-store' }),

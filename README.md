@@ -54,7 +54,21 @@ uv run gondola-ingest migrar                  # aplica db/migrations
 uv run gondola-ingest sepa --dias 7           # baja los últimos 7 días y los carga (zona AMBA)
 uv run gondola-ingest archivo sepa_*.zip      # carga ZIPs ya descargados
 uv run gondola-ingest ipc                     # IPC del INDEC (mensual; se corrige solo si hay revisiones)
+uv run gondola-ingest diaria                  # lo de todos los días: SEPA (3 días) + IPC + borra ZIPs viejos
 ```
+
+### Ingesta automática (Windows)
+
+`scripts/ingesta-diaria.ps1` espera a Docker, levanta la base y corre `gondola-ingest diaria`
+(logs en `logs/`). Para que corra sola todos los días a las 11:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/programar-ingesta.ps1
+```
+
+Si la compu está apagada a esa hora, corre al prenderla; como baja los últimos 3 días y saltea
+los ya cargados, se pone al día sola. Tamaño de la base y opciones de deploy:
+[docs/tamano-y-deploy.md](docs/tamano-y-deploy.md).
 
 Después de cada carga de SEPA se refrescan las vistas materializadas (precio por cadena,
 variaciones de mercado y resumen del día): ~90 s en AMBA.
@@ -92,12 +106,16 @@ migraciones SQL).
 | `GET /productos?categoria=&subcategoria=&marca=&orden=` | Explorar un rubro; `orden=cadenas\|precio\|unidad` (por kilo/litro)   |
 | `GET /categorias` · `GET /categorias/:slug`             | Rubros; el detalle trae subrubros y marcas con productos              |
 | `GET /productos/:id`                                    | Precio actual por cadena (mín, máx, mediana) y variación 7/30/90 días |
+| `GET /productos/:id/alternativas`                       | Parecidos del mismo subrubro más baratos por kilo o litro             |
 | `GET /productos/:id/historial?desde=&hasta=&cadena=`    | Serie diaria por cadena (máx. 400 días, por defecto 90)               |
 | `GET /sucursales/cercanas?lat=&lng=&radio=`             | Sucursales dentro del radio (m), ordenadas por distancia              |
 | `GET /comparar?productos=ids&sucursales=ids`            | Matriz de precios vigentes y total por sucursal, con faltantes        |
 | `GET /mercado?periodo=7\|30&tipo=consumo\|todos`        | Resumen del día, índice general, más subieron/bajaron, por cadena     |
 | `POST /canastas` · `GET` · `PATCH /canastas/:id`        | Crear, leer y renombrar una canasta (sin login: el id es la llave)    |
 | `POST /canastas/:id/items` · `DELETE …/items/:id`       | Agregar o cambiar cantidad, quitar (`DELETE …/items` vacía)           |
+| `GET /canastas/:id/cerca?lat=&lng=&radio=`              | Total de la canasta en cada sucursal cercana, con sus precios         |
+| `GET /canastas/:id/alternativas`                        | La mejor alternativa por kilo de cada producto                        |
+| `GET /mercado/rubros?periodo=7\|30`                     | Índice del súper y de cada rubro                                      |
 | `GET /canastas/:id/evolucion?dias=`                     | Serie del total y comparación con el IPC                              |
 | `GET /ipc?desde=&hasta=&series=`                        | IPC GBA general y alimentos, con variación mensual e interanual       |
 
@@ -127,6 +145,17 @@ migraciones SQL).
   sumaron esos rubros y "Otros" bajó del 45 % al 25 %. Cada rubro tiene subrubros
   (`subcategorizar()`), y un trigger en `productos` completa rubro y subrubro al insertar, así
   la ingesta no necesita saber nada.
+- **Precios dudosos** (migración 0007). Un precio de cadena es dudoso si el producto lo venden
+  3+ cadenas y cobra menos de la mitad o más del doble de la mediana de las demás (con datos
+  reales: ~200 de 177 mil, como un queso a $0,01). La ficha lo muestra tachado y marcado; no
+  cuenta para "más barato", la canasta ni las alternativas. En "Cerca tuyo" se aplica la misma
+  regla por sucursal, y el "desde" de los listados ignora sucursales por debajo de la mitad de
+  la mediana de su cadena.
+- **Sin repetidos al listar.** Mismo nombre y presentación con distinto EAN (cada cadena carga el
+  suyo) se muestran una vez, la versión que venden más cadenas.
+- **Alternativas "más barato por kilo".** Mismo subrubro, misma primera palabra o nombre
+  parecido (`pg_trgm`), presentación entre la mitad y el doble, 2+ cadenas y al menos 5 % más
+  barato por kilo o litro.
 - **Canasta en el navegador.** La canasta trae el precio de cada producto en cada cadena; los
   totales por cadena, la vista "con los precios de X" y la mejor combinación de dos cadenas
   (cada producto en la más barata de las dos) se calculan en el cliente sin ida y vuelta.

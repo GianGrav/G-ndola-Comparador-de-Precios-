@@ -44,7 +44,8 @@ export async function itemsDeCanasta(db: Db, canastaId: string): Promise<ItemCan
              '[]') AS precios
     FROM canasta_items ci
     JOIN productos p ON p.id = ci.producto_id
-    LEFT JOIN precio_cadena_actual pc ON pc.producto_id = p.id
+    -- Sin precios dudosos (migración 0007): un error de carga no puede ser "lo más barato".
+    LEFT JOIN precio_cadena_confiable pc ON pc.producto_id = p.id AND NOT pc.dudoso
     WHERE ci.canasta_id = ${canastaId}
     GROUP BY p.id, ci.cantidad, ci.agregado_at
     ORDER BY ci.agregado_at, p.id`)
@@ -58,7 +59,7 @@ export async function totalesPorCadena(db: Db, canastaId: string): Promise<Total
            round(sum(ci.cantidad * pc.precio_mediana), 2)::float8 AS total,
            count(*)::int AS items
     FROM canasta_items ci
-    JOIN precio_cadena_actual pc ON pc.producto_id = ci.producto_id
+    JOIN precio_cadena_confiable pc ON pc.producto_id = ci.producto_id AND NOT pc.dudoso
     JOIN cadenas c ON c.id = pc.cadena_id
     WHERE ci.canasta_id = ${canastaId}
     GROUP BY c.id`)

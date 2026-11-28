@@ -9,6 +9,7 @@ import {
   serieCanasta,
   totalesPorCadena,
 } from '../queries/canasta.js'
+import { alternativasMasBaratas } from '../queries/alternativas.js'
 import { proporcional, ultimoIpc } from '../queries/ipc.js'
 import { restarDias, ultimaFecha } from '../queries/precios.js'
 import { Cadena, Fecha, RespuestaError } from '../schemas.js'
@@ -225,6 +226,176 @@ export const canastasRoutes: FastifyPluginAsyncZod = async (app) => {
         .delete(canastaItems)
         .where(and(eq(canastaItems.canastaId, id), eq(canastaItems.productoId, productoId)))
       return (await armar(id))!
+    },
+  )
+
+  // "Cambiá por este y ahorrás": la mejor alternativa por kilo o litro de cada producto.
+  app.get(
+    '/canastas/:id/alternativas',
+    {
+      schema: {
+        params: IdCanasta,
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({
+                productoId: z.number(),
+                alternativa: z.object({
+                  id: z.number(),
+                  nombre: z.string(),
+                  marca: z.string().nullable(),
+                  cantidad: z.number(),
+                  unidad: z.string(),
+                  precioTipico: z.number(),
+                  porUnidad: z.number(),
+                  cadenas: z.number(),
+                  ahorro: z.number(),
+                }),
+              }),
+            ),
+          }),
+          404: RespuestaError,
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params
+      const [c] = await app.db.select({ id: canastas.id }).from(canastas).where(eq(canastas.id, id))
+      if (!c) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      const items = await app.db
+        .select({ productoId: canastaItems.productoId })
+        .from(canastaItems)
+        .where(eq(canastaItems.canastaId, id))
+      const enCanasta = new Set(items.map((i) => i.productoId))
+      const resultados = await Promise.all(
+        items.map(async ({ productoId }) => {
+          // Sin sugerir algo que ya está en la canasta.
+          const alt = (await alternativasMasBaratas(app.db, productoId, 4)).find(
+            (a) => !enCanasta.has(a.id),
+          )
+          return alt ? { productoId, alternativa: alt } : null
+        }),
+      )
+      return { items: resultados.filter((r) => r !== null) }
+    },
+  )
+
+  // Cerca tuyo: cuánto sale la canasta en cada sucursal cercana, con sus precios reales.
+  app.get(
+    '/canastas/:id/cerca',
+    {
+      schema: {
+        params: IdCanasta,
+        querystring: z.object({
+          lat: z.coerce.number().min(-90).max(90),
+          lng: z.coerce.number().min(-180).max(180),
+          radio: z.coerce.number().int().min(300).max(15_000).default(3_000),
+          limite: z.coerce.number().int().min(1).max(60).default(30),
+        }),
+        response: {
+          200: z.object({
+            items: z.number(),
+            sucursales: z.array(
+              z.object({
+                id: z.number(),
+                nombre: z.string(),
+                direccion: z.string().nullable(),
+                localidad: z.string().nullable(),
+                lat: z.number(),
+                lng: z.number(),
+                distanciaM: z.number(),
+                cadena: Cadena,
+                total: z.number(),
+                totalConPromos: z.number(),
+                /** Productos de la canasta que esta sucursal tiene hoy. */
+                tiene: z.array(z.number()),
+              }),
+            ),
+          }),
+          404: RespuestaError,
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params
+      const { lat, lng, radio, limite } = req.query
+      const [c] = await app.db.select({ id: canastas.id }).from(canastas).where(eq(canastas.id, id))
+      if (!c) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      const punto = sql`ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326)::geography`
+      const rows = await app.db.execute<{
+        id: number
+        nombre: string
+        direccion: string | null
+        localidad: string | null
+        lat: number
+        lng: number
+        distanciaM: number
+        cadenaId: number
+        cadenaNombre: string
+        cadenaSlug: string
+        cadenaLogo: string | null
+        total: number
+        totalConPromos: number
+        tiene: number[]
+      }>(sql`
+        WITH items AS (
+          SELECT producto_id, cantidad FROM canasta_items WHERE canasta_id = ${id}::uuid
+        ),
+        -- Precio de referencia por producto para descartar errores de carga de una sucursal.
+        ref AS (
+          SELECT producto_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY precio_mediana) AS ref
+          FROM precio_cadena_actual
+          WHERE producto_id IN (SELECT producto_id FROM items)
+          GROUP BY producto_id
+        ),
+        suc AS (
+          SELECT s.id, s.nombre, s.direccion, s.localidad, s.lat, s.lng, s.cadena_id,
+                 round(ST_Distance(s.geom, ${punto}))::int AS dist
+          FROM sucursales s
+          WHERE ST_DWithin(s.geom, ${punto}, ${radio}::float8)
+            -- Solo sucursales que informaron hace poco.
+            AND s.ultima_fecha >= (SELECT max(ultima_fecha) FROM sucursales) - 3
+          ORDER BY s.geom <-> ${punto}
+          LIMIT 80
+        ),
+        -- MATERIALIZED: si no, Postgres lo recalcula una vez por sucursal (400 ms en vez de 20).
+        precios AS MATERIALIZED (
+          SELECT a.sucursal_id, a.producto_id, i.cantidad, a.precio_lista,
+                 least(a.precio_lista, coalesce(a.precio_promo1, a.precio_lista)) AS con_promo
+          -- Producto × sucursal: búsquedas puntuales por la PK de precio_actual.
+          FROM items i
+          CROSS JOIN suc
+          JOIN precio_actual a ON a.producto_id = i.producto_id AND a.sucursal_id = suc.id
+          JOIN ref r ON r.producto_id = i.producto_id
+          WHERE a.precio_lista BETWEEN r.ref * 0.5 AND r.ref * 2
+        )
+        SELECT suc.id, suc.nombre, suc.direccion, suc.localidad, suc.lat, suc.lng,
+               suc.dist AS "distanciaM",
+               c.id AS "cadenaId", c.nombre AS "cadenaNombre", c.slug AS "cadenaSlug",
+               c.logo_url AS "cadenaLogo",
+               coalesce(round(sum(p.cantidad * p.precio_lista), 2), 0)::float8 AS total,
+               coalesce(round(sum(p.cantidad * p.con_promo), 2), 0)::float8 AS "totalConPromos",
+               coalesce(array_agg(p.producto_id) FILTER (WHERE p.producto_id IS NOT NULL), '{}')
+                 AS tiene
+        FROM suc
+        JOIN cadenas c ON c.id = suc.cadena_id
+        LEFT JOIN precios p ON p.sucursal_id = suc.id
+        GROUP BY suc.id, suc.nombre, suc.direccion, suc.localidad, suc.lat, suc.lng, suc.dist, c.id
+        HAVING count(p.producto_id) > 0`)
+
+      const [{ n }] = (await app.db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(canastaItems)
+        .where(eq(canastaItems.canastaId, id))) as [{ n: number }]
+      const sucursales = rows
+        .map(({ cadenaId, cadenaNombre, cadenaSlug, cadenaLogo, ...s }) => ({
+          ...s,
+          cadena: { id: cadenaId, nombre: cadenaNombre, slug: cadenaSlug, logoUrl: cadenaLogo },
+        }))
+        // Primero las que tienen más productos de la canasta, después la más barata.
+        .sort((a, b) => b.tiene.length - a.tiene.length || a.total - b.total)
+        .slice(0, limite)
+      return { items: n, sucursales }
     },
   )
 

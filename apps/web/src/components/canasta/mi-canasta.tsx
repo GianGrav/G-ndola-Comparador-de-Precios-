@@ -2,6 +2,8 @@
 
 import {
   ArrowCounterClockwise,
+  ArrowsLeftRight,
+  MapPin,
   Basket,
   CaretDown,
   Check,
@@ -25,12 +27,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { iconoCategoria } from '@/components/categorias/iconos'
 import { Search } from '@/components/search'
 import { PriceChart } from '@/components/ui/price-chart'
+import { LineaProducto } from '@/components/ui/linea-producto'
 import { Delta, Price } from '@/components/ui/price'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   canastaApi,
   type Cadena,
   type Canasta,
+  type Alternativa,
   type Categoria,
   type EvolucionCanasta,
   type ItemCanasta,
@@ -49,7 +53,6 @@ import {
   formatoPorcentaje,
   formatoPrecio,
   formatoPresentacion,
-  marcaLegible,
   nombreCadena,
   nombreLegible,
 } from '@/lib/format'
@@ -90,6 +93,23 @@ export function MiCanasta({ categorias }: { categorias: Categoria[] }) {
     }
   }, [canasta?.id, firma]) // canasta completa no: cambia en cada respuesta de la API
 
+  // "Cambiá por este y ahorrás": la mejor alternativa por kilo de cada producto.
+  const [alternativas, setAlternativas] = useState<Map<number, Alternativa>>(new Map())
+  useEffect(() => {
+    if (!canasta?.id || canasta.items.length === 0) return
+    let vigente = true
+    canastaApi
+      .alternativas(canasta.id)
+      .then(
+        (r) =>
+          vigente && setAlternativas(new Map(r.items.map((i) => [i.productoId, i.alternativa]))),
+      )
+      .catch(() => {})
+    return () => {
+      vigente = false
+    }
+  }, [canasta?.id, firma])
+
   const items = canasta?.items
   const totales = useMemo(() => (items ? totalesPorCadena(items) : []), [items])
   const par = useMemo(() => (items ? mejorPar(items) : null), [items])
@@ -121,6 +141,7 @@ export function MiCanasta({ categorias }: { categorias: Categoria[] }) {
 
       <div className="min-w-0 space-y-10 lg:col-start-1 lg:row-span-2 lg:row-start-1">
         <Productos
+          alternativas={alternativas}
           cadenaId={cadenaId}
           cadenas={cadenas}
           totales={totales}
@@ -380,7 +401,9 @@ function Productos({
   cadenas,
   totales,
   onCadena,
+  alternativas,
 }: {
+  alternativas: Map<number, Alternativa>
   grupos: [string, ItemCanasta[]][]
   nombres: Map<string, string>
   cadenaId: number | null
@@ -445,6 +468,7 @@ function Productos({
                       item={item}
                       cadenaId={cadenaId}
                       cadenas={cadenas}
+                      alternativa={alternativas.get(item.productoId)}
                       onQuitado={setQuitado}
                     />
                   ))}
@@ -528,14 +552,16 @@ function Fila({
   item,
   cadenaId,
   cadenas,
+  alternativa,
   onQuitado,
 }: {
   item: ItemCanasta
   cadenaId: number | null
   cadenas: Map<number, Cadena>
+  alternativa: Alternativa | undefined
   onQuitado: (i: ItemCanasta) => void
 }) {
-  const { quitar } = useCanasta()
+  const { quitar, reemplazar } = useCanasta()
   const controles = useAnimationControls()
   // El fondo rojo aparece a medida que se arrastra: la fila es de vidrio y se transparentaría.
   const x = useMotionValue(0)
@@ -570,65 +596,90 @@ function Fila({
       transition={spring.smooth}
       // Sin overflow-hidden: en Chrome un ancestro que recorta deja sin pintar el contenido del
       // vidrio después de una animación de layout. El fondo rojo se redondea solo.
-      className="relative rounded-card"
+      className="rounded-card"
     >
-      <motion.div
-        aria-hidden
-        style={{ opacity: opacidadBorrar }}
-        className="bg-sube absolute inset-0 flex items-center justify-end rounded-card pr-6 text-white"
-      >
-        <Trash size={20} weight="bold" />
-      </motion.div>
-      <motion.div
-        style={{ x }}
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={{ left: 0.9, right: 0.05 }}
-        onPointerDown={() => (arrastro.current = false)}
-        onDragStart={() => (arrastro.current = true)}
-        onDragEnd={alSoltar}
-        animate={controles}
-        className="glass relative flex items-center gap-3 rounded-card py-3 pr-3 pl-4"
-      >
-        <Link
-          href={`/producto/${item.productoId}`}
-          scroll={false}
-          draggable={false}
-          onClick={(e) => arrastro.current && e.preventDefault()}
-          className="min-w-0 flex-1 select-none"
+      <div className="relative">
+        <motion.div
+          aria-hidden
+          style={{ opacity: opacidadBorrar }}
+          className="bg-sube absolute inset-0 flex items-center justify-end rounded-card pr-6 text-white"
         >
-          <p className="nombre line-clamp-2 text-[15px]">
-            {nombreLegible(item.nombre, item.marca)}
-          </p>
-          <p className="text-ink-3 meta mt-1 truncate">
-            {[marcaLegible(item.marca), formatoPresentacion(item.presentacion, item.unidad)]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {pista && (
-            <p className="text-baja mt-1 truncate text-xs">
-              {formatoPrecio(pista.precio)} en {nombreCadena(cadenas.get(pista.cadenaId)!)}
+          <Trash size={20} weight="bold" />
+        </motion.div>
+        <motion.div
+          style={{ x }}
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={{ left: 0.9, right: 0.05 }}
+          onPointerDown={() => (arrastro.current = false)}
+          onDragStart={() => (arrastro.current = true)}
+          onDragEnd={alSoltar}
+          animate={controles}
+          className="glass relative flex items-center gap-3 rounded-card py-3 pr-3 pl-4"
+        >
+          <Link
+            href={`/producto/${item.productoId}`}
+            scroll={false}
+            draggable={false}
+            onClick={(e) => arrastro.current && e.preventDefault()}
+            className="min-w-0 flex-1 select-none"
+          >
+            <p className="nombre line-clamp-2 text-[15px]">
+              {nombreLegible(item.nombre, item.marca)}
             </p>
-          )}
-        </Link>
-        <div className="shrink-0 text-right">
-          {unitario != null ? (
-            <>
-              <Price value={unitario * item.cantidad} size="sm" />
-              {item.cantidad > 1 && (
-                <p className="text-ink-3 num text-[11px]">
-                  {item.cantidad} × {formatoPrecio(unitario)}
-                </p>
-              )}
-            </>
-          ) : (
-            <span className="text-ink-3 meta">
-              {cadenaId != null ? 'no lo tiene' : 'sin precio hoy'}
+            <LineaProducto
+              className="mt-1"
+              marca={item.marca}
+              cantidad={item.presentacion}
+              unidad={item.unidad}
+            />
+            {pista && (
+              <p className="text-baja mt-1 truncate text-xs">
+                {formatoPrecio(pista.precio)} en {nombreCadena(cadenas.get(pista.cadenaId)!)}
+              </p>
+            )}
+          </Link>
+          <div className="shrink-0 text-right">
+            {unitario != null ? (
+              <>
+                <Price value={unitario * item.cantidad} size="sm" />
+                {item.cantidad > 1 && (
+                  <p className="text-ink-3 num text-[11px]">
+                    {item.cantidad} × {formatoPrecio(unitario)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <span className="text-ink-3 meta">
+                {cadenaId != null ? 'no lo tiene' : 'sin precio hoy'}
+              </span>
+            )}
+          </div>
+          <AgregarACanasta productoId={item.productoId} variante="compacto" />
+        </motion.div>
+      </div>
+      {alternativa && alternativa.ahorro >= 0.1 && (
+        <div className="text-ink-2 mx-3 flex items-center gap-2 rounded-b-card border-x border-b border-hairline px-3 py-2 text-xs">
+          <ArrowsLeftRight size={14} className="text-baja shrink-0" aria-hidden />
+          <Link href={`/producto/${alternativa.id}`} className="min-w-0 flex-1 truncate">
+            <span className="text-baja font-semibold">
+              {Math.round(alternativa.ahorro * 100)}% menos por kilo:
+            </span>{' '}
+            <span className="nombre">{nombreLegible(alternativa.nombre, alternativa.marca)}</span>{' '}
+            <span className="text-ink-3 num">
+              {formatoPresentacion(alternativa.cantidad, alternativa.unidad)} ·{' '}
+              {formatoPrecio(alternativa.precioTipico)}
             </span>
-          )}
+          </Link>
+          <button
+            type="button"
+            onClick={() => void reemplazar(item.productoId, alternativa.id, item.cantidad)}
+            className="text-accent etiqueta shrink-0 text-[11px]"
+          >
+            Cambiar
+          </button>
         </div>
-        <AgregarACanasta productoId={item.productoId} variante="compacto" />
-      </motion.div>
+      )}
     </motion.li>
   )
 }
@@ -662,6 +713,22 @@ function DondeConviene({
       <p className="text-ink-3 mt-0.5 mb-4 text-xs">
         Sucursal típica de cada cadena. Tocá una para ver tu canasta con sus precios.
       </p>
+
+      <Link
+        href="/cerca"
+        className="glass rounded-panel relative mb-4 flex items-center gap-3 p-4 transition-transform active:scale-[0.99]"
+      >
+        <span className="bg-accent text-accent-ink grid size-10 shrink-0 place-items-center rounded-full">
+          <MapPin size={20} weight="fill" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="nombre block text-[15px]">Cerca tuyo</span>
+          <span className="text-ink-3 block text-xs">
+            Cuánto sale en cada súper a pocas cuadras, con sus precios reales.
+          </span>
+        </span>
+        <span className="text-accent etiqueta text-[12px]">Ver →</span>
+      </Link>
 
       {par && ahorroPar != null && ahorroPar > 1 && (
         <div className="glass rounded-panel relative mb-4 p-5">

@@ -169,4 +169,76 @@ export const mercadoRoutes: FastifyPluginAsyncZod = async (app) => {
       }
     },
   )
+
+  // Índice por rubro (y del súper en conjunto): promedio geométrico recortado de la variación
+  // de cada producto, la misma cuenta que el índice general. Para la pestaña Datos y el inicio.
+  app.get(
+    '/mercado/rubros',
+    {
+      schema: {
+        querystring: z.object({ periodo: z.enum(['7', '30']).default('7') }),
+        response: {
+          200: z.object({
+            periodo: z.enum(['7', '30']),
+            super: z.object({ variacion: z.number().nullable(), productos: z.number() }),
+            rubros: z.array(
+              z.object({
+                slug: z.string(),
+                nombre: z.string(),
+                super: z.boolean(),
+                variacion: z.number().nullable(),
+                pctSubieron: z.number().nullable(),
+                pctBajaron: z.number().nullable(),
+                productos: z.number(),
+              }),
+            ),
+          }),
+        },
+      },
+    },
+    async (req) => {
+      const { periodo } = req.query
+      const v = sql.raw(periodo === '7' ? 'var_7d' : 'var_30d')
+      const n = sql.raw(periodo === '7' ? 'comercios_7d' : 'comercios_30d')
+      const base = sql`
+        SELECT p.categoria, v.${v} AS var
+        FROM variacion_producto v
+        JOIN productos p ON p.id = v.producto_id
+        WHERE v.${n} >= ${MIN_COMERCIOS} AND v.${v} BETWEEN ${VAR_MIN} AND ${VAR_MAX}`
+      const [rubros, [total]] = await Promise.all([
+        app.db.execute<{
+          slug: string
+          nombre: string
+          super: boolean
+          variacion: number | null
+          pctSubieron: number | null
+          pctBajaron: number | null
+          productos: number
+        }>(sql`
+          WITH b AS (${base})
+          SELECT c.slug, c.nombre, c.super,
+                 (exp(avg(ln(greatest(least(1 + b.var, 2.0), 0.5)))) - 1)::float8 AS variacion,
+                 avg((b.var > 0)::int)::float8 AS "pctSubieron",
+                 avg((b.var < 0)::int)::float8 AS "pctBajaron",
+                 count(b.var)::int AS productos
+          FROM categorias c
+          LEFT JOIN b ON b.categoria = c.slug
+          WHERE c.slug <> 'otros'
+          GROUP BY c.slug
+          HAVING count(b.var) >= 20
+          ORDER BY c.orden`),
+        app.db.execute<{ variacion: number | null; productos: number }>(sql`
+          WITH b AS (${base})
+          SELECT (exp(avg(ln(greatest(least(1 + b.var, 2.0), 0.5)))) - 1)::float8 AS variacion,
+                 count(*)::int AS productos
+          FROM b
+          WHERE b.categoria IN (SELECT slug FROM categorias WHERE super)`),
+      ])
+      return {
+        periodo,
+        super: { variacion: total?.variacion ?? null, productos: total?.productos ?? 0 },
+        rubros: [...rubros],
+      }
+    },
+  )
 }

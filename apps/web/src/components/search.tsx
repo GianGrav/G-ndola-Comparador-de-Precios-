@@ -7,10 +7,11 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 
 import { AgregarACanasta } from '@/components/canasta/agregar'
+import { LineaProducto } from '@/components/ui/linea-producto'
 import { Price } from '@/components/ui/price'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type ProductoResumen } from '@/lib/api'
-import { formatoPresentacion, marcaLegible, nombreLegible } from '@/lib/format'
+import { nombreLegible } from '@/lib/format'
 import { spring } from '@/lib/motion'
 
 const SUGERENCIAS = ['Yerba', 'Leche entera', 'Aceite girasol', 'Fideos', 'Café']
@@ -183,7 +184,6 @@ function Resultado({
   activo: boolean
   onHover: () => void
 }) {
-  const presentacion = formatoPresentacion(p.cantidad, p.unidad)
   return (
     <div
       onMouseEnter={onHover}
@@ -200,9 +200,12 @@ function Resultado({
           <motion.p layoutId={`nombre-${p.id}`} className="nombre truncate">
             {nombreLegible(p.nombre, p.marca)}
           </motion.p>
-          <p className="text-ink-2 meta mt-0.5 truncate">
-            {[marcaLegible(p.marca), presentacion].filter(Boolean).join(' · ')}
-          </p>
+          <LineaProducto
+            className="mt-0.5"
+            marca={p.marca}
+            cantidad={p.cantidad}
+            unidad={p.unidad}
+          />
         </div>
         {p.precioDesde != null && (
           <div className="shrink-0 text-right">

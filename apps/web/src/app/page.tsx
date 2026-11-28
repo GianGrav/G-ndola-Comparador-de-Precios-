@@ -1,28 +1,32 @@
-import { CanastaDestacada, EnlaceCanasta } from '@/components/canasta/enlace'
+import { CanastaDestacada, NavPrincipal } from '@/components/canasta/enlace'
 import { Rubros } from '@/components/categorias/rubros'
 import { Panorama } from '@/components/inicio/panorama'
 import { Search } from '@/components/search'
-import { Cifra, Delta } from '@/components/ui/price'
+import Link from 'next/link'
+
+import { Cifra } from '@/components/ui/price'
 import { ThemeToggle } from '@/components/ui/theme'
 import { api } from '@/lib/api'
-import { diasEntre, formatoCompacto, formatoFechaLarga } from '@/lib/format'
+import { diasEntre, formatoCompacto, formatoFechaLarga, formatoPorcentaje } from '@/lib/format'
 
 export default async function Home() {
-  const [mercado, categorias] = await Promise.all([
+  const [mercado, categorias, indice] = await Promise.all([
     api.mercado('7', 'super').catch(() => null),
     api
       .categorias()
       .then((r) => r.items)
       .catch(() => []),
+    api.indiceRubros('7').catch(() => null),
   ])
   const r = mercado?.resumen
+  const variacion = indice?.super.variacion ?? null
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 pt-6 pb-32 sm:px-8 sm:pt-10">
       <header className="flex items-center justify-between">
         <span className="font-display text-lg font-semibold">Góndola</span>
         <div className="flex items-center gap-2">
-          <EnlaceCanasta />
+          <NavPrincipal />
           <ThemeToggle />
         </div>
       </header>
@@ -42,25 +46,41 @@ export default async function Home() {
           {r ? (
             <>
               <h1 className="font-display text-ink-2 text-title font-semibold">
-                Hoy cambiaron de precio
+                Los precios del súper
               </h1>
-              <p className="font-display text-hero mt-1 font-bold">
-                <Cifra value={r.subasHoy + r.bajasHoy} />
+              {/* Lo que le importa a quien compra: cuánto se movieron los precios, no cuántos. */}
+              <p
+                className={`font-display text-hero num mt-1 font-bold ${
+                  (variacion ?? 0) > 0 ? 'text-sube' : (variacion ?? 0) < 0 ? 'text-baja' : ''
+                }`}
+              >
+                {variacion == null ? '—' : formatoPorcentaje(variacion, 2)}
               </p>
-              <p className="num mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[15px]">
+              <p className="text-ink-2 num mt-2 text-[15px]">
+                {variacion == null
+                  ? 'Sin datos suficientes todavía'
+                  : variacion > 0
+                    ? 'subieron'
+                    : variacion < 0
+                      ? 'bajaron'
+                      : 'quedaron igual'}{' '}
+                en {diasEntre(mercado.base, mercado.hoy)} días, en promedio, entre{' '}
+                {formatoCompacto(indice?.super.productos ?? r.productosIndice)} productos de
+                supermercado.
+              </p>
+              <p className="num mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span className="text-ink-3">
+                  Hoy cambiaron {formatoCompacto(r.subasHoy + r.bajasHoy)} precios:
+                </span>
                 <span className="text-sube font-semibold">
                   ▲ <Cifra value={r.subasHoy} /> subieron
                 </span>
                 <span className="text-baja font-semibold">
                   ▼ <Cifra value={r.bajasHoy} /> bajaron
                 </span>
-                <span className="text-ink-2 flex items-center gap-1.5">
-                  Índice general
-                  <Delta value={r.indice} variant="pill" decimales={2} />
-                  <span className="text-ink-3 text-sm">
-                    en {diasEntre(mercado.base, mercado.hoy)} días
-                  </span>
-                </span>
+                <Link href="/datos" className="text-accent etiqueta text-[12px]">
+                  Ver datos →
+                </Link>
               </p>
             </>
           ) : (

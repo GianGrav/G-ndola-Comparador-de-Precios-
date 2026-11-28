@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
+import { LineaProducto } from '@/components/ui/linea-producto'
 import { Delta, Price } from '@/components/ui/price'
 import { Segmented } from '@/components/ui/segmented'
 import { iconoCategoria } from '@/components/categorias/iconos'
@@ -16,14 +17,7 @@ import {
   type Movimiento,
   type Periodo,
 } from '@/lib/api'
-import {
-  diasEntre,
-  formatoFechaCorta,
-  formatoPresentacion,
-  marcaLegible,
-  nombreCadena,
-  nombreLegible,
-} from '@/lib/format'
+import { diasEntre, formatoFechaCorta, nombreCadena, nombreLegible } from '@/lib/format'
 import { spring } from '@/lib/motion'
 
 // Las cadenas se mueven poco en pocos días: dos decimales para que se distingan.
@@ -149,11 +143,12 @@ function Lista({
                     <motion.p layoutId={`nombre-${p.id}`} className="truncate nombre text-[15px]">
                       {nombreLegible(p.nombre, p.marca)}
                     </motion.p>
-                    <p className="text-ink-3 meta mt-0.5 truncate">
-                      {[marcaLegible(p.marca), formatoPresentacion(p.cantidad, p.unidad)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
+                    <LineaProducto
+                      className="mt-0.5"
+                      marca={p.marca}
+                      cantidad={p.cantidad}
+                      unidad={p.unidad}
+                    />
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-0.5">
                     <Delta value={p.variacion} variant="pill" />

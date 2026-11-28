@@ -10,6 +10,7 @@ import {
   ultimaFecha,
   variacion,
 } from '../queries/precios.js'
+import { alternativasMasBaratas } from '../queries/alternativas.js'
 import { Cadena, Fecha, RespuestaError } from '../schemas.js'
 
 const POR_PAGINA = 20
@@ -37,6 +38,22 @@ const PrecioCadena = z.object({
   mediana: z.number(),
   minConPromo: z.number(),
   sucursales: z.number(),
+  /** Probable error de carga (migración 0007): se muestra, pero no cuenta. */
+  dudoso: z.boolean(),
+  referencia: z.number().nullable(),
+})
+
+const Alternativa = z.object({
+  id: z.number(),
+  ean: z.string(),
+  nombre: z.string(),
+  marca: z.string().nullable(),
+  cantidad: z.number(),
+  unidad: z.string(),
+  precioTipico: z.number(),
+  porUnidad: z.number(),
+  cadenas: z.number(),
+  ahorro: z.number(),
 })
 
 const IdParam = z.object({ id: z.coerce.number().int().positive() })
@@ -97,34 +114,53 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
       if (marca) condiciones.push(sql`upper(p.marca) = upper(${marca})`)
       const where = sql.join(condiciones, sql` AND `)
 
+      // El orden se aplica sobre columnas ya calculadas (ver la consulta de abajo).
       const orden =
         req.query.orden === 'precio'
-          ? sql`min(pc.precio_min) ASC NULLS LAST, p.nombre`
+          ? sql`"precioDesde" ASC NULLS LAST, nombre`
           : req.query.orden === 'unidad'
-            ? sql`CASE WHEN p.unidad IN ('g', 'ml') AND p.cantidad > 0
-                       THEN min(pc.precio_min) / p.cantidad END ASC NULLS LAST,
-                  min(pc.precio_min) ASC NULLS LAST, p.nombre`
+            ? // Primero lo que venden 2+ cadenas: con una sola suele ser un peso mal cargado.
+              sql`(cadenas >= 2) DESC, CASE WHEN unidad IN ('g', 'ml') AND cantidad > 0
+                            -- Menos de $150 el kilo o litro es una presentación mal cargada.
+                            AND "precioDesde" / cantidad * 1000 >= 150
+                       THEN "precioDesde" / cantidad END ASC NULLS LAST,
+                  "precioDesde" ASC NULLS LAST, nombre`
             : req.query.orden === 'cadenas' || (!q && !ean)
               ? // "Lo más vendido" aproximado: lo que tienen más cadenas.
-                sql`cadenas DESC, p.nombre`
+                sql`cadenas DESC, nombre`
               : ean
-                ? sql`p.id`
-                : sql`word_similarity(f_unaccent(lower(${q})), producto_texto_busqueda(p.nombre, p.marca)) DESC,
-                  cadenas DESC, p.nombre`
+                ? sql`id`
+                : sql`sim DESC, cadenas DESC, nombre`
 
+      // Mismo nombre y presentación con distinto EAN (cada cadena carga el suyo): se muestra una
+      // sola vez, la versión que venden más cadenas.
       const rows = await app.db.transaction(async (tx) => {
         await tx.execute(
           sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(UMBRAL_SIMILITUD)}, true)`,
         )
         return tx.execute<z.infer<typeof ProductoResumen>>(sql`
-          SELECT p.id, p.ean, p.nombre, p.marca, p.cantidad::float8 AS cantidad, p.unidad,
-                 p.categoria,
-                 min(pc.precio_min)::float8 AS "precioDesde",
-                 count(pc.cadena_id)::int    AS cadenas
-          FROM productos p
-          LEFT JOIN precio_cadena_actual pc ON pc.producto_id = p.id
-          WHERE ${where}
-          GROUP BY p.id
+          WITH lista AS (
+            SELECT p.id, p.ean, p.nombre, p.marca, p.cantidad::float8 AS cantidad, p.unidad,
+                   p.categoria,
+                   -- "Desde": la sucursal más barata, salvo que esté por debajo de la mitad de la
+                   -- mediana de su cadena (un $0,10 de una sucursal es un error de carga).
+                   min(CASE WHEN pc.precio_min >= pc.precio_mediana * 0.5 THEN pc.precio_min
+                            ELSE pc.precio_mediana END)::float8 AS "precioDesde",
+                   count(pc.cadena_id)::int    AS cadenas,
+                   ${q && !ean ? sql`word_similarity(f_unaccent(lower(${q})), producto_texto_busqueda(p.nombre, p.marca))` : sql`0`} AS sim,
+                   regexp_replace(f_unaccent(lower(p.nombre)), '[^a-z0-9]', '', 'g')
+                     || '|' || coalesce(p.cantidad::text, '') || coalesce(p.unidad, '') AS clave
+            FROM productos p
+            LEFT JOIN precio_cadena_confiable pc ON pc.producto_id = p.id AND NOT pc.dudoso
+            WHERE ${where}
+            GROUP BY p.id
+          ),
+          unicos AS (
+            SELECT DISTINCT ON (clave) * FROM lista
+            ORDER BY clave, cadenas DESC, "precioDesde" ASC NULLS LAST, id
+          )
+          SELECT id, ean, nombre, marca, cantidad, unidad, categoria, "precioDesde", cadenas
+          FROM unicos
           ORDER BY ${orden}
           LIMIT ${POR_PAGINA + 1} OFFSET ${(page - 1) * POR_PAGINA}`)
       })
@@ -178,6 +214,21 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
         .innerJoin(cadenas, eq(cadenas.id, precioCadenaActual.cadenaId))
         .where(eq(precioCadenaActual.productoId, producto.id))
         .orderBy(asc(precioCadenaActual.precioMin))
+      const dudosos = new Map(
+        [
+          ...(await app.db.execute<{ cadenaId: number; referencia: number }>(sql`
+            SELECT cadena_id AS "cadenaId", referencia::float8 AS referencia
+            FROM precio_dudoso WHERE producto_id = ${producto.id}`)),
+        ].map((d) => [d.cadenaId, d.referencia]),
+      )
+      // Los dudosos van al final: nunca encabezan como "el más barato".
+      const preciosMarcados = precios
+        .map((p) => ({
+          ...p,
+          dudoso: dudosos.has(p.cadena.id),
+          referencia: dudosos.get(p.cadena.id) ?? null,
+        }))
+        .sort((a, b) => Number(a.dudoso) - Number(b.dudoso))
 
       const hoy = await ultimaFecha(app.db)
       let v = { d7: null as number | null, d30: null as number | null, d90: null as number | null }
@@ -205,10 +256,21 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
         categoria: producto.categoria,
         imagenUrl: producto.imagenUrl,
         fechaDatos: hoy,
-        precios,
+        precios: preciosMarcados,
         variacion: v,
       }
     },
+  )
+
+  app.get(
+    '/productos/:id/alternativas',
+    {
+      schema: {
+        params: IdParam,
+        response: { 200: z.object({ items: z.array(Alternativa) }) },
+      },
+    },
+    async (req) => ({ items: await alternativasMasBaratas(app.db, req.params.id) }),
   )
 
   app.get(
