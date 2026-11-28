@@ -11,10 +11,13 @@ export type ItemCanasta = {
   cantidad: number
   presentacion: number | null
   unidad: string | null
+  categoria: string | null
   /** Mediana de las medianas por cadena: el precio "típico" en AMBA. */
   precioTipico: number | null
   precioMin: number | null
   cadenas: number
+  /** Precio de hoy en cada cadena que lo tiene (mediana de sus sucursales). */
+  precios: { cadenaId: number; precio: number }[]
 }
 
 export type TotalCadena = {
@@ -29,11 +32,16 @@ export type TotalCadena = {
 export async function itemsDeCanasta(db: Db, canastaId: string): Promise<ItemCanasta[]> {
   const rows = await db.execute<ItemCanasta>(sql`
     SELECT p.id AS "productoId", p.ean, p.nombre, p.marca, ci.cantidad::float8 AS cantidad,
-           p.cantidad::float8 AS presentacion, p.unidad,
+           p.cantidad::float8 AS presentacion, p.unidad, p.categoria,
            round(percentile_cont(0.5) WITHIN GROUP (ORDER BY pc.precio_mediana)::numeric, 2)::float8
              AS "precioTipico",
            min(pc.precio_min)::float8 AS "precioMin",
-           count(pc.cadena_id)::int AS cadenas
+           count(pc.cadena_id)::int AS cadenas,
+           coalesce(
+             json_agg(json_build_object('cadenaId', pc.cadena_id, 'precio', pc.precio_mediana::float8)
+                      ORDER BY pc.precio_mediana)
+               FILTER (WHERE pc.cadena_id IS NOT NULL),
+             '[]') AS precios
     FROM canasta_items ci
     JOIN productos p ON p.id = ci.producto_id
     LEFT JOIN precio_cadena_actual pc ON pc.producto_id = p.id

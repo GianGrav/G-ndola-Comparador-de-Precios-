@@ -189,4 +189,24 @@ describe('categorías', () => {
     expect(r.json().items.map((p: { id: number }) => p.id)).toEqual([ids.leche])
     expect((await get('/productos?categoria=lacteos&q=yerba')).json().items).toEqual([])
   })
+
+  it('filtra por subrubro y marca', async () => {
+    const sub = (await get('/productos?categoria=almacen&subcategoria=almacen-infusiones')).json()
+    expect(sub.items.map((p: { id: number }) => p.id)).toEqual([ids.yerba])
+    const otra = await get('/productos?categoria=almacen&subcategoria=almacen-aceites')
+    expect(otra.json().items).toEqual([])
+    const marca = await get('/productos?categoria=almacen&marca=playadito&orden=unidad')
+    expect(marca.json().items.map((p: { id: number }) => p.id)).toEqual([ids.yerba])
+  })
+
+  it('detalla un rubro con subrubros y marcas', async () => {
+    const r = await get('/categorias/lacteos')
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toMatchObject({
+      slug: 'lacteos',
+      productos: 1,
+      subcategorias: [{ slug: 'lacteos-leches', nombre: 'Leches', productos: 1 }],
+    })
+    expect((await get('/categorias/no-existe')).statusCode).toBe(404)
+  })
 })

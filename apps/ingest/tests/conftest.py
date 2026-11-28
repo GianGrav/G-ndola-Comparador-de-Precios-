@@ -20,6 +20,7 @@ TABLAS = [
     "canastas",
     "ipc",
     "ipc_series",
+    "subcategorias",
     "categorias",
     "precio_actual",
     "precios",

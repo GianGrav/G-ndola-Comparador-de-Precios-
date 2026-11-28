@@ -52,6 +52,7 @@ export const productos = pgTable('productos', {
   cantidad: numeric('cantidad', { mode: 'number' }),
   unidad: text('unidad'),
   categoria: text('categoria'),
+  subcategoria: text('subcategoria'),
   imagenUrl: text('imagen_url'),
 })
 

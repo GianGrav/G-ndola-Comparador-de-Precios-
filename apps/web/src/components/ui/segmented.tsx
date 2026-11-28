@@ -35,7 +35,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={activo}
             onClick={() => onChange(o.value)}
-            className={`num relative rounded-[calc(var(--radius-control)-2px)] px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`num relative rounded-[calc(var(--radius-control)-2px)] etiqueta px-3.5 py-1.5 text-[12px] transition-colors ${
               activo ? 'text-ink' : 'text-ink-2 hover:text-ink'
             }`}
           >

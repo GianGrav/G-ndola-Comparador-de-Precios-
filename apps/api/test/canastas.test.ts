@@ -66,6 +66,19 @@ describe('canastas', () => {
         faltantes: 1,
       }),
     ])
+    // Precio de cada cadena por producto, del más barato al más caro, y el rubro.
+    expect(c.items[0].precios).toEqual([
+      { cadenaId: 2, precio: 2400 },
+      { cadenaId: 1, precio: 2675 },
+    ])
+    expect(c.items[0].categoria).toBe('almacen')
+  })
+
+  it('vacía la canasta sin perder el id', async () => {
+    const { id } = await nuevaCanasta()
+    const r = await req('DELETE', `/canastas/${id}/items`)
+    expect(r.statusCode).toBe(200)
+    expect(r.json()).toMatchObject({ id, items: [], total: 0 })
   })
 
   it('agrega, cambia cantidad, quita y renombra', async () => {

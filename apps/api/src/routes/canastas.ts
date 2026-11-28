@@ -31,9 +31,11 @@ const Item = z.object({
   cantidad: z.number(),
   presentacion: z.number().nullable(),
   unidad: z.string().nullable(),
+  categoria: z.string().nullable(),
   precioTipico: z.number().nullable(),
   precioMin: z.number().nullable(),
   cadenas: z.number(),
+  precios: z.array(z.object({ cadenaId: z.number(), precio: z.number() })),
 })
 
 const Canasta = z.object({
@@ -222,6 +224,20 @@ export const canastasRoutes: FastifyPluginAsyncZod = async (app) => {
       await app.db
         .delete(canastaItems)
         .where(and(eq(canastaItems.canastaId, id), eq(canastaItems.productoId, productoId)))
+      return (await armar(id))!
+    },
+  )
+
+  // Vaciar: quita todos los productos (la canasta y su id siguen).
+  app.delete(
+    '/canastas/:id/items',
+    { schema: { params: IdCanasta, response: { 200: Canasta, 404: RespuestaError } } },
+    async (req, reply) => {
+      const { id } = req.params
+      const [c] = await app.db.select({ id: canastas.id }).from(canastas).where(eq(canastas.id, id))
+      if (!c) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      await app.db.delete(canastaItems).where(eq(canastaItems.canastaId, id))
+      await app.db.update(canastas).set({ updatedAt: new Date() }).where(eq(canastas.id, id))
       return (await armar(id))!
     },
   )

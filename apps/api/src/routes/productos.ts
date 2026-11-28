@@ -58,7 +58,14 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
               .string()
               .regex(/^[a-z-]{2,30}$/)
               .optional(),
-            orden: z.enum(['relevancia', 'precio', 'cadenas']).default('relevancia'),
+            // Filtros dentro de un rubro.
+            subcategoria: z
+              .string()
+              .regex(/^[a-z-]{2,60}$/)
+              .optional(),
+            marca: z.string().trim().min(1).max(80).optional(),
+            // `unidad`: más barato por kilo o litro (los que no tienen peso van al final).
+            orden: z.enum(['relevancia', 'precio', 'cadenas', 'unidad']).default('relevancia'),
             page: z.coerce.number().int().min(1).max(50).default(1),
           })
           .refine((v) => v.q || v.ean || v.categoria, {
@@ -74,7 +81,7 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
       },
     },
     async (req) => {
-      const { q, page, categoria } = req.query
+      const { q, page, categoria, subcategoria, marca } = req.query
       // Una búsqueda que es solo dígitos se trata como EAN (lectores de código de barras).
       const ean = req.query.ean ?? (q && /^\d{8,14}$/.test(q) ? q.padStart(13, '0') : undefined)
       const condiciones = [
@@ -86,17 +93,23 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
               sql`EXISTS (SELECT 1 FROM precio_cadena_actual x WHERE x.producto_id = p.id)`,
       ]
       if (categoria) condiciones.push(sql`p.categoria = ${categoria}`)
+      if (subcategoria) condiciones.push(sql`p.subcategoria = ${subcategoria}`)
+      if (marca) condiciones.push(sql`upper(p.marca) = upper(${marca})`)
       const where = sql.join(condiciones, sql` AND `)
 
       const orden =
         req.query.orden === 'precio'
           ? sql`min(pc.precio_min) ASC NULLS LAST, p.nombre`
-          : req.query.orden === 'cadenas' || (!q && !ean)
-            ? // "Lo más vendido" aproximado: lo que tienen más cadenas.
-              sql`cadenas DESC, p.nombre`
-            : ean
-              ? sql`p.id`
-              : sql`word_similarity(f_unaccent(lower(${q})), producto_texto_busqueda(p.nombre, p.marca)) DESC,
+          : req.query.orden === 'unidad'
+            ? sql`CASE WHEN p.unidad IN ('g', 'ml') AND p.cantidad > 0
+                       THEN min(pc.precio_min) / p.cantidad END ASC NULLS LAST,
+                  min(pc.precio_min) ASC NULLS LAST, p.nombre`
+            : req.query.orden === 'cadenas' || (!q && !ean)
+              ? // "Lo más vendido" aproximado: lo que tienen más cadenas.
+                sql`cadenas DESC, p.nombre`
+              : ean
+                ? sql`p.id`
+                : sql`word_similarity(f_unaccent(lower(${q})), producto_texto_busqueda(p.nombre, p.marca)) DESC,
                   cadenas DESC, p.nombre`
 
       const rows = await app.db.transaction(async (tx) => {

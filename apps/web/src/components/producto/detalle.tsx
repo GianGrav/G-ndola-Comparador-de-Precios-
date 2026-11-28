@@ -96,7 +96,7 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
   return (
     <article className="px-5 pt-2 pb-10 sm:px-8">
       <header className="pr-10">
-        <p className="text-ink-2 text-sm font-medium">
+        <p className="text-ink-2 meta text-xs">
           {[marcaLegible(producto.marca), presentacion].filter(Boolean).join(' · ')}
         </p>
         <motion.h1
@@ -154,7 +154,7 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
 
       <section className="mt-8">
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="font-display text-lg font-semibold tracking-[-0.02em]">Por cadena</h2>
+          <h2 className="font-display text-lg font-semibold">Por cadena</h2>
           <p className="text-ink-3 text-xs">precio más bajo · rango entre sucursales</p>
         </div>
         <ol className="divide-hairline divide-y">

@@ -43,7 +43,7 @@ export function TabBar() {
                 </span>
               )}
             </span>
-            <span className="relative text-[10px] font-medium">{label}</span>
+            <span className="etiqueta relative text-[10px]">{label}</span>
           </>
         )
         const clase = `relative flex w-[4.5rem] flex-col items-center gap-0.5 rounded-full py-1.5 ${

@@ -71,7 +71,7 @@ export function Panorama({ inicial, categorias }: { inicial: Mercado; categorias
     <section aria-labelledby="movimientos" className="mt-16">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="movimientos" className="font-display text-title font-semibold tracking-[-0.02em]">
+          <h2 id="movimientos" className="font-display text-title font-semibold">
             Lo que se movió
           </h2>
           <p className="text-ink-2 num mt-0.5 text-sm">Variación de precios {desde}</p>
@@ -146,13 +146,10 @@ function Lista({
                   className="hover:bg-fill flex items-center gap-3 rounded-card px-3 py-2.5 transition-colors"
                 >
                   <div className="min-w-0 flex-1">
-                    <motion.p
-                      layoutId={`nombre-${p.id}`}
-                      className="truncate text-[15px] font-medium tracking-[-0.01em]"
-                    >
+                    <motion.p layoutId={`nombre-${p.id}`} className="truncate nombre text-[15px]">
                       {nombreLegible(p.nombre, p.marca)}
                     </motion.p>
-                    <p className="text-ink-3 truncate text-xs">
+                    <p className="text-ink-3 meta mt-0.5 truncate">
                       {[marcaLegible(p.marca), formatoPresentacion(p.cantidad, p.unidad)]
                         .filter(Boolean)
                         .join(' · ')}
@@ -262,8 +259,8 @@ function ComoSeCalcula() {
                 de carga.
               </li>
               <li>
-                “Súper” deja productos que se venden por peso o volumen: alimentos, bebidas,
-                limpieza. SEPA no informa categorías.
+                “Todo el súper” deja afuera ropa, hogar, electro y tecnología. SEPA no informa
+                rubros: se deducen del nombre de cada producto.
               </li>
               <li>
                 La variación de una cadena es un promedio geométrico de sus productos, con cada
@@ -307,7 +304,7 @@ function FiltroRubros({
             role="radio"
             aria-checked={activo}
             onClick={() => onChange(c.slug)}
-            className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${
+            className={`relative flex shrink-0 items-center gap-1.5 rounded-full etiqueta px-3 py-1.5 text-[12px] transition-colors ${
               activo ? 'text-accent-ink' : 'text-ink-2 hover:text-ink bg-fill'
             }`}
           >

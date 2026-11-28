@@ -121,3 +121,7 @@ def test_categoriza_productos_nuevos(conn: psycopg.Connection, tmp_path: Path) -
     assert cats[YERBA] == "almacen"
     assert cats["7790000000011"] == "tecnologia"  # LED TV
     assert cats[LECHE] == "lacteos"
+    # El subrubro lo completa el trigger de la migración 0006.
+    subs = dict(conn.execute("SELECT ean, subcategoria FROM productos").fetchall())
+    assert subs[YERBA] == "almacen-infusiones"
+    assert subs[LECHE] == "lacteos-leches"

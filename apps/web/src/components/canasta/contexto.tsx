@@ -23,6 +23,7 @@ interface Valor {
   poner: (productoId: number, cantidad: number) => Promise<void>
   quitar: (productoId: number) => Promise<void>
   renombrar: (nombre: string) => Promise<void>
+  vaciar: () => Promise<void>
 }
 
 const Ctx = createContext<Valor | null>(null)
@@ -100,6 +101,13 @@ export function CanastaProvider({ children }: { children: ReactNode }) {
     [canasta, ejecutar],
   )
 
+  const vaciar = useCallback(async () => {
+    const actual = canasta
+    if (!actual) return
+    setCanasta({ ...actual, items: [], total: 0, porCadena: [] })
+    await ejecutar(() => canastaApi.vaciar(actual.id))
+  }, [canasta, ejecutar])
+
   const valor = useMemo<Valor>(
     () => ({
       canasta,
@@ -109,8 +117,9 @@ export function CanastaProvider({ children }: { children: ReactNode }) {
       poner,
       quitar,
       renombrar,
+      vaciar,
     }),
-    [canasta, cargando, error, poner, quitar, renombrar],
+    [canasta, cargando, error, poner, quitar, renombrar, vaciar],
   )
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

@@ -41,11 +41,27 @@ export function EnlaceCanasta() {
 /** En el inicio: la cifra de tu canasta, si ya armaste una. */
 export function CanastaDestacada() {
   const { canasta } = useCanasta()
-  if (!canasta || canasta.items.length === 0) return null
+  if (canasta === null) return null
+  if (!canasta || canasta.items.length === 0) {
+    // Sin canasta: en mobile no ocupa lugar; en desktop invita a armarla (columna derecha).
+    return (
+      <Link
+        href="/canasta"
+        className="glass rounded-panel relative hidden flex-col gap-2 p-6 transition-transform active:scale-[0.99] lg:flex"
+      >
+        <p className="font-display text-title font-semibold">Armá tu canasta</p>
+        <p className="text-ink-2 text-sm leading-relaxed">
+          Sumá lo que comprás seguido y mirá cuánto sale, en qué cadena conviene y si sube más que
+          la inflación.
+        </p>
+        <span className="text-accent etiqueta mt-2 text-[12px]">Empezar →</span>
+      </Link>
+    )
+  }
   return (
     <Link
       href="/canasta"
-      className="glass rounded-panel relative mb-10 flex items-end justify-between gap-4 p-6 transition-transform active:scale-[0.99]"
+      className="glass rounded-panel relative mb-10 flex items-end justify-between gap-4 p-6 transition-transform active:scale-[0.99] lg:mb-0"
     >
       <div>
         <p className="text-ink-2 text-sm font-medium">Tu canasta hoy</p>

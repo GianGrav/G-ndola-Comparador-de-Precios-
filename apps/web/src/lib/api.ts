@@ -80,7 +80,20 @@ export interface Categoria {
   productos: number
 }
 
-export type OrdenExplorar = 'cadenas' | 'precio'
+export type OrdenExplorar = 'cadenas' | 'precio' | 'unidad'
+
+export interface Rubro extends Categoria {
+  subcategorias: { slug: string; nombre: string; productos: number }[]
+  marcas: { marca: string; productos: number }[]
+}
+
+export interface FiltrosExplorar {
+  categoria: string
+  subcategoria?: string | null
+  marca?: string | null
+  q?: string | null
+  orden: OrdenExplorar
+}
 
 export interface Mercado {
   periodo: Periodo
@@ -144,11 +157,21 @@ export const api = {
   mercado: (periodo: Periodo = '7', categoria: FiltroCategoria = 'super', signal?: AbortSignal) =>
     get<Mercado>(`/mercado?periodo=${periodo}&categoria=${categoria}`, { ...DIARIO, signal }),
   categorias: () => get<{ items: Categoria[] }>('/categorias', DIARIO),
-  explorar: (categoria: string, orden: OrdenExplorar, page = 1, signal?: AbortSignal) =>
-    get<{ items: ProductoResumen[]; page: number; hayMas: boolean }>(
-      `/productos?categoria=${categoria}&orden=${orden}&page=${page}`,
+  rubro: (slug: string, subcategoria?: string | null, signal?: AbortSignal) =>
+    get<Rubro>(
+      `/categorias/${slug}${subcategoria ? `?subcategoria=${encodeURIComponent(subcategoria)}` : ''}`,
       { ...DIARIO, signal },
     ),
+  explorar: (f: FiltrosExplorar, page = 1, signal?: AbortSignal) => {
+    const qs = new URLSearchParams({ categoria: f.categoria, orden: f.orden, page: String(page) })
+    if (f.subcategoria) qs.set('subcategoria', f.subcategoria)
+    if (f.marca) qs.set('marca', f.marca)
+    if (f.q && f.q.trim().length >= 2) qs.set('q', f.q.trim())
+    return get<{ items: ProductoResumen[]; page: number; hayMas: boolean }>(`/productos?${qs}`, {
+      ...DIARIO,
+      signal,
+    })
+  },
 }
 
 // ---------- Canastas ----------
@@ -161,9 +184,12 @@ export interface ItemCanasta {
   cantidad: number
   presentacion: number | null
   unidad: string | null
+  categoria: string | null
   precioTipico: number | null
   precioMin: number | null
   cadenas: number
+  /** Precio hoy en cada cadena, del más barato al más caro. */
+  precios: { cadenaId: number; precio: number }[]
 }
 
 export interface Canasta {
@@ -214,6 +240,7 @@ export const canastaApi = {
     enviar<Canasta>('DELETE', `/canastas/${id}/items/${productoId}`),
   renombrar: (id: string, nombre: string) =>
     enviar<Canasta>('PATCH', `/canastas/${id}`, { nombre }),
+  vaciar: (id: string) => enviar<Canasta>('DELETE', `/canastas/${id}/items`),
   evolucion: (id: string, dias = 30) =>
     get<EvolucionCanasta>(`/canastas/${id}/evolucion?dias=${dias}`, { cache: 'no-store' }),
 }

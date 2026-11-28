@@ -129,7 +129,7 @@ export function Search() {
                 setQ(s)
                 input.current?.focus()
               }}
-              className="bg-fill text-ink-2 hover:bg-fill-2 hover:text-ink rounded-full px-3.5 py-1.5 text-sm transition-colors"
+              className="bg-fill text-ink-2 hover:bg-fill-2 hover:text-ink etiqueta rounded-full px-3.5 py-1.5 text-[12px] transition-colors"
             >
               {s}
             </button>
@@ -197,10 +197,10 @@ function Resultado({
         className="flex min-w-0 flex-1 items-center gap-4 py-3 pl-3.5"
       >
         <div className="min-w-0 flex-1">
-          <motion.p layoutId={`nombre-${p.id}`} className="truncate font-medium tracking-[-0.01em]">
+          <motion.p layoutId={`nombre-${p.id}`} className="nombre truncate">
             {nombreLegible(p.nombre, p.marca)}
           </motion.p>
-          <p className="text-ink-2 truncate text-sm">
+          <p className="text-ink-2 meta mt-0.5 truncate">
             {[marcaLegible(p.marca), presentacion].filter(Boolean).join(' · ')}
           </p>
         </div>
