@@ -5,17 +5,20 @@ import { motion } from 'motion/react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
+import { useCanasta } from '@/components/canasta/contexto'
 import { spring } from '@/lib/motion'
 
 const ITEMS: { href: string; label: string; icon: Icon; pronto?: boolean }[] = [
   { href: '/', label: 'Inicio', icon: House },
-  { href: '/canasta', label: 'Canasta', icon: Basket, pronto: true },
+  { href: '/canasta', label: 'Canasta', icon: Basket },
   { href: '/datos', label: 'Datos', icon: ChartLineUp, pronto: true },
 ]
 
 /** Tab bar flotante, solo en mobile. */
 export function TabBar() {
   const ruta = usePathname()
+  const { canasta } = useCanasta()
+  const enCanasta = canasta?.items.length ?? 0
   return (
     <nav
       aria-label="Secciones"
@@ -32,7 +35,14 @@ export function TabBar() {
                 className="bg-fill-2 absolute inset-0 rounded-full"
               />
             )}
-            <Icono size={22} weight={activo ? 'fill' : 'light'} className="relative" />
+            <span className="relative">
+              <Icono size={22} weight={activo ? 'fill' : 'light'} />
+              {href === '/canasta' && enCanasta > 0 && (
+                <span className="bg-accent text-accent-ink num absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-bold">
+                  {enCanasta}
+                </span>
+              )}
+            </span>
             <span className="relative text-[10px] font-medium">{label}</span>
           </>
         )

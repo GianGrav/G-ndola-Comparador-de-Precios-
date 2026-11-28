@@ -16,6 +16,10 @@ from psycopg import sql
 from gondola_ingest.db import cargar_env, migrar
 
 TABLAS = [
+    "canasta_items",
+    "canastas",
+    "ipc",
+    "ipc_series",
     "precio_actual",
     "precios",
     "productos",

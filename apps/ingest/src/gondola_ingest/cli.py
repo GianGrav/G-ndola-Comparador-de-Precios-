@@ -1,8 +1,9 @@
-"""CLI de la ingesta.
+﻿"""CLI de la ingesta.
 
 gondola-ingest migrar
 gondola-ingest sepa [--dias 7] [--zona amba]      # descarga de datos.gob.ar y carga
 gondola-ingest archivo ZIP [ZIP ...] [--zona amba] # carga ZIPs locales
+gondola-ingest ipc                                # IPC del INDEC
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from gondola_ingest import __version__
 from gondola_ingest.db import cargar_env, conectar, migrar, refrescar_vistas
+from gondola_ingest.ipc import actualizar_ipc
 from gondola_ingest.pipeline import ingerir_zip
 from gondola_ingest.sepa import download
 from gondola_ingest.sepa.archive import fecha_del_zip
@@ -60,12 +62,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("migrar", help="aplica las migraciones pendientes")
 
     p_sepa = sub.add_parser("sepa", help="descarga los ZIP de SEPA y los carga")
-    p_sepa.add_argument("--dias", type=int, default=1, help="cuántos días bajar (máx. 7)")
+    p_sepa.add_argument("--dias", type=int, default=1, help="cuÃ¡ntos dÃ­as bajar (mÃ¡x. 7)")
     p_sepa.add_argument("--zona", choices=sorted(ZONAS), default="amba")
 
     p_arch = sub.add_parser("archivo", help="carga ZIPs de SEPA ya descargados")
     p_arch.add_argument("zips", nargs="+", type=Path)
     p_arch.add_argument("--zona", choices=sorted(ZONAS), default="amba")
+
+    sub.add_parser("ipc", help="baja el IPC del INDEC (series de datos.gob.ar)")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -83,6 +87,11 @@ def main(argv: list[str] | None = None) -> int:
             recursos = download.listar_recursos(client)[-max(1, min(args.dias, 7)) :]
             zips = [download.descargar(client, r, data_dir() / "sepa") for r in recursos]
         return _ingerir(zips, args.zona)
+    if args.cmd == "ipc":
+        with conectar() as conn, download.cliente() as client:
+            migrar(conn)
+            actualizar_ipc(conn, client)
+        return 0
     return 1
 
 

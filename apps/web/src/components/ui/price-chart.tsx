@@ -54,12 +54,15 @@ export function PriceChart({
     const valores = puntos.map((p) => p.valor)
     const min = Math.min(...valores)
     const max = Math.max(...valores)
-    const holgura = (max - min || max * 0.05 || 1) * 0.25
+    // Escala mínima de ±2 % del valor: sin esto, un +0,03 % llena todo el alto y parece una
+    // suba enorme. Los cambios chicos se tienen que ver chicos.
+    const medio = (max + min) / 2
+    const media = Math.max((max - min) / 2, Math.abs(medio) * 0.02, 1) * 1.25
     const x = scaleLinear()
       .domain([0, Math.max(puntos.length - 1, 1)])
       .range([0, ancho])
     const y = scaleLinear()
-      .domain([min - holgura, max + holgura])
+      .domain([medio - media, medio + media])
       .range([alto - margen.abajo, margen.arriba])
     const linea = line<Punto>()
       .x((_, i) => x(i))

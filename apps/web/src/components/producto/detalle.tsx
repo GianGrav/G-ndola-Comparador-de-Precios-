@@ -4,6 +4,7 @@ import { Tag } from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { AgregarACanasta } from '@/components/canasta/agregar'
 import { PriceChart, type Punto } from '@/components/ui/price-chart'
 import { Delta, Price } from '@/components/ui/price'
 import { Segmented } from '@/components/ui/segmented'
@@ -107,6 +108,9 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
         <p className="text-ink-3 mt-1 font-mono text-xs font-light tracking-wider">
           EAN {producto.ean}
         </p>
+        <div className="mt-4">
+          <AgregarACanasta productoId={producto.id} />
+        </div>
       </header>
 
       {/* Cifra protagonista: cambia al hacer scrub sobre el gráfico */}

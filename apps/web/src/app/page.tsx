@@ -1,3 +1,4 @@
+import { CanastaDestacada, EnlaceCanasta } from '@/components/canasta/enlace'
 import { Panorama } from '@/components/inicio/panorama'
 import { Search } from '@/components/search'
 import { Cifra, Delta } from '@/components/ui/price'
@@ -13,10 +14,14 @@ export default async function Home() {
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 pt-6 pb-32 sm:pt-10">
       <header className="flex items-center justify-between">
         <span className="font-display text-lg font-semibold tracking-[-0.03em]">Góndola</span>
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <EnlaceCanasta />
+          <ThemeToggle />
+        </div>
       </header>
 
       <section className="mt-[8vh] sm:mt-[10vh]">
+        <CanastaDestacada />
         <p className="text-ink-2 num mb-2 text-sm font-medium">
           {mercado
             ? `Supermercados de AMBA · ${formatoFechaLarga(mercado.hoy)}`

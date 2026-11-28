@@ -21,6 +21,10 @@ export const ids = {
 export const OBELISCO = { lat: -34.603722, lng: -58.381592 }
 
 export async function sembrar(sql: postgres.Sql) {
+  await sql`TRUNCATE canasta_items, canastas, ipc CASCADE`
+  await sql`INSERT INTO ipc (serie_id, mes, indice) VALUES
+            ('146.3_IALIMENGBA_DICI_M_40', '2026-09-01', 100), ('146.3_IALIMENGBA_DICI_M_40', '2026-10-01', 102),
+            ('148.3_INIVELGBA_DICI_M_21', '2026-09-01', 100), ('148.3_INIVELGBA_DICI_M_21', '2026-10-01', 101)`
   await sql`TRUNCATE precio_actual, precios, productos, sucursales, cadenas, ingest_runs
             RESTART IDENTITY CASCADE`
   await sql`CREATE TABLE IF NOT EXISTS precios_2026_11 PARTITION OF precios

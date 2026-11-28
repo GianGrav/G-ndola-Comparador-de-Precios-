@@ -134,3 +134,70 @@ export const api = {
   mercado: (periodo: Periodo = '7', tipo: TipoProducto = 'consumo', signal?: AbortSignal) =>
     get<Mercado>(`/mercado?periodo=${periodo}&tipo=${tipo}`, { ...DIARIO, signal }),
 }
+
+// ---------- Canastas ----------
+
+export interface ItemCanasta {
+  productoId: number
+  ean: string
+  nombre: string
+  marca: string | null
+  cantidad: number
+  presentacion: number | null
+  unidad: string | null
+  precioTipico: number | null
+  precioMin: number | null
+  cadenas: number
+}
+
+export interface Canasta {
+  id: string
+  nombre: string
+  fechaDatos: string | null
+  items: ItemCanasta[]
+  total: number
+  sinPrecio: number
+  porCadena: { cadena: Cadena; total: number; faltantes: number }[]
+}
+
+export interface EvolucionCanasta {
+  desde: string
+  hasta: string
+  puntos: { fecha: string; total: number }[]
+  incluidos: number
+  items: number
+  variacion: number | null
+  dias: number
+  ipc: {
+    clave: string
+    nombre: string
+    mes: string
+    variacionMensual: number | null
+    equivalente: number | null
+  }[]
+  metodo: 'proporcional'
+}
+
+async function enviar<T>(method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) {
+  const res = await fetch(`${base()}${path}`, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) throw new ApiError(res.status, `${res.status} en ${method} ${path}`)
+  return (await res.json()) as T
+}
+
+export const canastaApi = {
+  crear: (items: { productoId: number; cantidad: number }[] = []) =>
+    enviar<Canasta>('POST', '/canastas', { items }),
+  obtener: (id: string) => get<Canasta>(`/canastas/${id}`, { cache: 'no-store' }),
+  ponerItem: (id: string, productoId: number, cantidad: number) =>
+    enviar<Canasta>('POST', `/canastas/${id}/items`, { productoId, cantidad }),
+  quitarItem: (id: string, productoId: number) =>
+    enviar<Canasta>('DELETE', `/canastas/${id}/items/${productoId}`),
+  renombrar: (id: string, nombre: string) =>
+    enviar<Canasta>('PATCH', `/canastas/${id}`, { nombre }),
+  evolucion: (id: string, dias = 30) =>
+    get<EvolucionCanasta>(`/canastas/${id}/evolucion?dias=${dias}`, { cache: 'no-store' }),
+}

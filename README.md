@@ -53,7 +53,11 @@ cd apps/ingest
 uv run gondola-ingest migrar                  # aplica db/migrations
 uv run gondola-ingest sepa --dias 7           # baja los últimos 7 días y los carga (zona AMBA)
 uv run gondola-ingest archivo sepa_*.zip      # carga ZIPs ya descargados
+uv run gondola-ingest ipc                     # IPC del INDEC (mensual; se corrige solo si hay revisiones)
 ```
+
+Después de cada carga de SEPA se refrescan las vistas materializadas (precio por cadena,
+variaciones de mercado y resumen del día): ~90 s en AMBA.
 
 Los ZIP se guardan en `GONDOLA_DATA_DIR` (por defecto `~/gondola-data`). Cada corrida queda en
 `ingest_runs` con duración, filas, cambios y archivos omitidos.
@@ -89,6 +93,11 @@ migraciones SQL).
 | `GET /productos/:id/historial?desde=&hasta=&cadena=` | Serie diaria por cadena (máx. 400 días, por defecto 90)               |
 | `GET /sucursales/cercanas?lat=&lng=&radio=`          | Sucursales dentro del radio (m), ordenadas por distancia              |
 | `GET /comparar?productos=ids&sucursales=ids`         | Matriz de precios vigentes y total por sucursal, con faltantes        |
+| `GET /mercado?periodo=7\|30&tipo=consumo\|todos`     | Resumen del día, índice general, más subieron/bajaron, por cadena     |
+| `POST /canastas` · `GET` · `PATCH /canastas/:id`     | Crear, leer y renombrar una canasta (sin login: el id es la llave)    |
+| `POST /canastas/:id/items` · `DELETE …/items/:id`    | Agregar o cambiar cantidad, quitar                                    |
+| `GET /canastas/:id/evolucion?dias=`                  | Serie del total y comparación con el IPC                              |
+| `GET /ipc?desde=&hasta=&series=`                     | IPC GBA general y alimentos, con variación mensual e interanual       |
 
 ### Decisiones
 
@@ -102,6 +111,16 @@ migraciones SQL).
   hasta 3 días; después la cadena desaparece del gráfico.
 - **Variación por cadena.** La variación de un producto es el promedio de la variación de la
   mediana de cada cadena, para que no domine la cadena con más sucursales.
+- **Movimientos de mercado robustos** (inicio): mediana entre _comercios_ (las banderas de
+  Carrefour comparten datos y cuentan una vez), 3+ comercios para entrar al ranking, variaciones
+  fuera de [−60 %, +150 %] descartadas como errores de carga e índices como promedio geométrico
+  recortado (la mediana daba 0 %: en pocos días casi ningún precio cambia).
+- **Canasta: precio típico.** Cada producto vale la mediana entre cadenas de la mediana de cada
+  una. La evolución usa solo productos con precio al principio y al final del período, para medir
+  precios y no altas o bajas de productos.
+- **Tu inflación vs. la oficial, proporcional.** El IPC es mensual y la canasta tiene los días que
+  haya de datos: la variación mensual del último IPC se lleva a esos días, `(1 + m)^(d/30,44) − 1`,
+  y la pantalla lo dice. Con un mes completo de precios se puede comparar mes contra mes.
 
 ### Latencia (datos reales de AMBA, 7,9 M precios vigentes, local)
 

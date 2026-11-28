@@ -12,9 +12,11 @@ import {
   numeric,
   pgMaterializedView,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
+  uuid,
 } from 'drizzle-orm/pg-core'
 
 export const cadenas = pgTable('cadenas', {
@@ -88,3 +90,22 @@ export const ingestRuns = pgTable('ingest_runs', {
   detalle: jsonb('detalle'),
   error: text('error'),
 })
+
+export const canastas = pgTable('canastas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  usuarioId: uuid('usuario_id'),
+  nombre: text('nombre').notNull().default('Mi canasta'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const canastaItems = pgTable(
+  'canasta_items',
+  {
+    canastaId: uuid('canasta_id').notNull(),
+    productoId: integer('producto_id').notNull(),
+    cantidad: numeric('cantidad', { mode: 'number' }).notNull(),
+    agregadoAt: timestamp('agregado_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.canastaId, t.productoId] })],
+)

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 
+import { AgregarACanasta } from '@/components/canasta/agregar'
 import { Price } from '@/components/ui/price'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, type ProductoResumen } from '@/lib/api'
@@ -184,32 +185,37 @@ function Resultado({
 }) {
   const presentacion = formatoPresentacion(p.cantidad, p.unidad)
   return (
-    <Link
-      href={`/producto/${p.id}`}
-      scroll={false}
+    <div
       onMouseEnter={onHover}
-      className={`mx-1.5 flex items-center gap-4 rounded-card px-3.5 py-3 transition-colors ${
+      className={`mx-1.5 flex items-center gap-2 rounded-card pr-3 transition-colors ${
         activo ? 'bg-fill' : ''
       }`}
     >
-      <div className="min-w-0 flex-1">
-        <motion.p layoutId={`nombre-${p.id}`} className="truncate font-medium tracking-[-0.01em]">
-          {nombreLegible(p.nombre)}
-        </motion.p>
-        <p className="text-ink-2 truncate text-sm">
-          {[marcaLegible(p.marca), presentacion].filter(Boolean).join(' · ')}
-        </p>
-      </div>
-      {p.precioDesde != null && (
-        <div className="shrink-0 text-right">
-          <p className="text-ink-3 text-[11px] font-medium tracking-wide uppercase">desde</p>
-          <Price value={p.precioDesde} size="sm" />
-          <p className="text-ink-3 num text-xs">
-            {p.cadenas} {p.cadenas === 1 ? 'cadena' : 'cadenas'}
+      <Link
+        href={`/producto/${p.id}`}
+        scroll={false}
+        className="flex min-w-0 flex-1 items-center gap-4 py-3 pl-3.5"
+      >
+        <div className="min-w-0 flex-1">
+          <motion.p layoutId={`nombre-${p.id}`} className="truncate font-medium tracking-[-0.01em]">
+            {nombreLegible(p.nombre)}
+          </motion.p>
+          <p className="text-ink-2 truncate text-sm">
+            {[marcaLegible(p.marca), presentacion].filter(Boolean).join(' · ')}
           </p>
         </div>
-      )}
-    </Link>
+        {p.precioDesde != null && (
+          <div className="shrink-0 text-right">
+            <p className="text-ink-3 text-[11px] font-medium tracking-wide uppercase">desde</p>
+            <Price value={p.precioDesde} size="sm" />
+            <p className="text-ink-3 num text-xs">
+              {p.cadenas} {p.cadenas === 1 ? 'cadena' : 'cadenas'}
+            </p>
+          </div>
+        )}
+      </Link>
+      <AgregarACanasta productoId={p.id} variante="compacto" />
+    </div>
   )
 }
 

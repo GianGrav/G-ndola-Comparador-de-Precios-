@@ -1,0 +1,310 @@
+import { and, eq, sql } from 'drizzle-orm'
+import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { z } from 'zod'
+
+import { canastaItems, canastas, productos } from '../db/schema.js'
+import {
+  itemsDeCanasta,
+  preciosTipicosPorDia,
+  serieCanasta,
+  totalesPorCadena,
+} from '../queries/canasta.js'
+import { proporcional, ultimoIpc } from '../queries/ipc.js'
+import { restarDias, ultimaFecha } from '../queries/precios.js'
+import { Cadena, Fecha, RespuestaError } from '../schemas.js'
+
+/**
+ * Canastas sin login: el id (UUID aleatorio) funciona como llave. El navegador lo guarda y con
+ * él lee y edita. No se listan canastas ni se puede adivinar un id.
+ */
+const MAX_ITEMS = 100
+
+const IdCanasta = z.object({ id: z.uuid() })
+const Cantidad = z.number().positive().max(999)
+const ItemEntrada = z.object({ productoId: z.number().int().positive(), cantidad: Cantidad })
+
+const Item = z.object({
+  productoId: z.number(),
+  ean: z.string(),
+  nombre: z.string(),
+  marca: z.string().nullable(),
+  cantidad: z.number(),
+  presentacion: z.number().nullable(),
+  unidad: z.string().nullable(),
+  precioTipico: z.number().nullable(),
+  precioMin: z.number().nullable(),
+  cadenas: z.number(),
+})
+
+const Canasta = z.object({
+  id: z.uuid(),
+  nombre: z.string(),
+  fechaDatos: Fecha.nullable(),
+  items: z.array(Item),
+  /** Suma de cantidad × precio típico de los items con precio. */
+  total: z.number(),
+  sinPrecio: z.number(),
+  porCadena: z.array(
+    z.object({
+      cadena: Cadena,
+      total: z.number(),
+      faltantes: z.number(),
+    }),
+  ),
+})
+
+export const canastasRoutes: FastifyPluginAsyncZod = async (app) => {
+  async function armar(id: string) {
+    const [c] = await app.db.select().from(canastas).where(eq(canastas.id, id))
+    if (!c) return null
+    const [items, totales, hoy] = await Promise.all([
+      itemsDeCanasta(app.db, id),
+      totalesPorCadena(app.db, id),
+      ultimaFecha(app.db),
+    ])
+    const conPrecio = items.filter((i) => i.precioTipico != null)
+    const total = conPrecio.reduce((acc, i) => acc + i.cantidad * i.precioTipico!, 0)
+    const porCadena = totales
+      .map(({ cadenaId, nombre, slug, logoUrl, total, items: n }) => ({
+        cadena: { id: cadenaId, nombre, slug, logoUrl },
+        total,
+        faltantes: items.length - n,
+      }))
+      // Primero las que tienen todo (un total con faltantes no es comparable), después precio.
+      .sort((a, b) => a.faltantes - b.faltantes || a.total - b.total)
+    return {
+      id: c.id,
+      nombre: c.nombre,
+      fechaDatos: hoy,
+      items,
+      total: Math.round(total * 100) / 100,
+      sinPrecio: items.length - conPrecio.length,
+      porCadena,
+    }
+  }
+
+  async function productosExisten(ids: number[]) {
+    if (ids.length === 0) return true
+    const rows = await app.db
+      .select({ id: productos.id })
+      .from(productos)
+      .where(
+        sql`${productos.id} IN (${sql.join(
+          ids.map((i) => sql`${i}`),
+          sql`, `,
+        )})`,
+      )
+    return rows.length === new Set(ids).size
+  }
+
+  app.post(
+    '/canastas',
+    {
+      schema: {
+        body: z
+          .object({
+            nombre: z.string().trim().min(1).max(60).optional(),
+            items: z.array(ItemEntrada).max(MAX_ITEMS).default([]),
+          })
+          .default({ items: [] }),
+        response: { 201: Canasta, 400: RespuestaError },
+      },
+    },
+    async (req, reply) => {
+      const { nombre, items } = req.body
+      if (!(await productosExisten(items.map((i) => i.productoId)))) {
+        return reply.code(400).send({ error: 'producto_inexistente' })
+      }
+      const id = await app.db.transaction(async (tx) => {
+        const [c] = await tx
+          .insert(canastas)
+          .values(nombre ? { nombre } : {})
+          .returning({ id: canastas.id })
+        if (items.length) {
+          // Si un producto viene repetido, gana la última cantidad.
+          const unicos = new Map(items.map((i) => [i.productoId, i.cantidad]))
+          await tx.insert(canastaItems).values(
+            [...unicos].map(([productoId, cantidad]) => ({
+              canastaId: c!.id,
+              productoId,
+              cantidad,
+            })),
+          )
+        }
+        return c!.id
+      })
+      return reply.code(201).send((await armar(id))!)
+    },
+  )
+
+  app.get(
+    '/canastas/:id',
+    { schema: { params: IdCanasta, response: { 200: Canasta, 404: RespuestaError } } },
+    async (req, reply) => {
+      const c = await armar(req.params.id)
+      return c ?? reply.code(404).send({ error: 'canasta_no_encontrada' })
+    },
+  )
+
+  app.patch(
+    '/canastas/:id',
+    {
+      schema: {
+        params: IdCanasta,
+        body: z.object({ nombre: z.string().trim().min(1).max(60) }),
+        response: { 200: Canasta, 404: RespuestaError },
+      },
+    },
+    async (req, reply) => {
+      const r = await app.db
+        .update(canastas)
+        .set({ nombre: req.body.nombre, updatedAt: new Date() })
+        .where(eq(canastas.id, req.params.id))
+        .returning({ id: canastas.id })
+      if (!r.length) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      return (await armar(req.params.id))!
+    },
+  )
+
+  // Agrega un producto o cambia su cantidad (upsert).
+  app.post(
+    '/canastas/:id/items',
+    {
+      schema: {
+        params: IdCanasta,
+        body: ItemEntrada,
+        response: { 200: Canasta, 400: RespuestaError, 404: RespuestaError },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params
+      const { productoId, cantidad } = req.body
+      const [c] = await app.db.select({ id: canastas.id }).from(canastas).where(eq(canastas.id, id))
+      if (!c) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      if (!(await productosExisten([productoId]))) {
+        return reply.code(400).send({ error: 'producto_inexistente' })
+      }
+      const [{ n }] = (await app.db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(canastaItems)
+        .where(eq(canastaItems.canastaId, id))) as [{ n: number }]
+      const yaEsta = await app.db
+        .select({ p: canastaItems.productoId })
+        .from(canastaItems)
+        .where(and(eq(canastaItems.canastaId, id), eq(canastaItems.productoId, productoId)))
+      if (!yaEsta.length && n >= MAX_ITEMS) {
+        return reply.code(400).send({ error: `maximo_${MAX_ITEMS}_productos` })
+      }
+      await app.db
+        .insert(canastaItems)
+        .values({ canastaId: id, productoId, cantidad })
+        .onConflictDoUpdate({
+          target: [canastaItems.canastaId, canastaItems.productoId],
+          set: { cantidad },
+        })
+      await app.db.update(canastas).set({ updatedAt: new Date() }).where(eq(canastas.id, id))
+      return (await armar(id))!
+    },
+  )
+
+  app.delete(
+    '/canastas/:id/items/:productoId',
+    {
+      schema: {
+        params: IdCanasta.extend({ productoId: z.coerce.number().int().positive() }),
+        response: { 200: Canasta, 404: RespuestaError },
+      },
+    },
+    async (req, reply) => {
+      const { id, productoId } = req.params
+      const [c] = await app.db.select({ id: canastas.id }).from(canastas).where(eq(canastas.id, id))
+      if (!c) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      await app.db
+        .delete(canastaItems)
+        .where(and(eq(canastaItems.canastaId, id), eq(canastaItems.productoId, productoId)))
+      return (await armar(id))!
+    },
+  )
+
+  app.get(
+    '/canastas/:id/evolucion',
+    {
+      schema: {
+        params: IdCanasta,
+        querystring: z.object({ dias: z.coerce.number().int().min(2).max(400).default(30) }),
+        response: {
+          200: z.object({
+            desde: Fecha,
+            hasta: Fecha,
+            puntos: z.array(z.object({ fecha: Fecha, total: z.number() })),
+            incluidos: z.number(),
+            items: z.number(),
+            variacion: z.number().nullable(),
+            dias: z.number(),
+            ipc: z.array(
+              z.object({
+                clave: z.string(),
+                nombre: z.string(),
+                mes: Fecha,
+                variacionMensual: z.number().nullable(),
+                /** La tasa mensual llevada a los mismos días que la canasta. */
+                equivalente: z.number().nullable(),
+              }),
+            ),
+            metodo: z.literal('proporcional'),
+          }),
+          404: RespuestaError,
+        },
+      },
+    },
+    async (req, reply) => {
+      const { id } = req.params
+      const [c] = await app.db.select({ id: canastas.id }).from(canastas).where(eq(canastas.id, id))
+      if (!c) return reply.code(404).send({ error: 'canasta_no_encontrada' })
+      const hasta = await ultimaFecha(app.db)
+      if (!hasta) return reply.code(404).send({ error: 'sin_datos' })
+      const desde = restarDias(hasta, req.query.dias)
+
+      const items = await app.db
+        .select({ productoId: canastaItems.productoId, cantidad: canastaItems.cantidad })
+        .from(canastaItems)
+        .where(eq(canastaItems.canastaId, id))
+      const cantidades = new Map(items.map((i) => [i.productoId, i.cantidad]))
+      const precios = await preciosTipicosPorDia(app.db, [...cantidades.keys()], desde, hasta)
+      const { puntos, incluidos } = serieCanasta(precios, cantidades)
+
+      const primero = puntos[0]
+      const ultimo = puntos.at(-1)
+      const dias =
+        primero && ultimo
+          ? Math.round((Date.parse(ultimo.fecha) - Date.parse(primero.fecha)) / 86_400_000)
+          : 0
+      const variacion =
+        primero && ultimo && primero.total > 0 ? ultimo.total / primero.total - 1 : null
+
+      const ipc = (await ultimoIpc(app.db, ['alimentos', 'general'])).map((s) => {
+        const m = s.meses[0]
+        return {
+          clave: s.clave,
+          nombre: s.nombre,
+          mes: m?.mes ?? hasta,
+          variacionMensual: m?.variacionMensual ?? null,
+          equivalente:
+            m?.variacionMensual != null && dias > 0 ? proporcional(m.variacionMensual, dias) : null,
+        }
+      })
+
+      return {
+        desde: primero?.fecha ?? desde,
+        hasta,
+        puntos,
+        incluidos: incluidos.length,
+        items: items.length,
+        variacion,
+        dias,
+        ipc,
+        metodo: 'proporcional' as const,
+      }
+    },
+  )
+}
