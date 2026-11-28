@@ -7,7 +7,15 @@ import { useEffect, useRef, useState } from 'react'
 
 import { Delta, Price } from '@/components/ui/price'
 import { Segmented } from '@/components/ui/segmented'
-import { api, type Mercado, type Movimiento, type Periodo, type TipoProducto } from '@/lib/api'
+import { iconoCategoria } from '@/components/categorias/iconos'
+import {
+  api,
+  type Categoria,
+  type FiltroCategoria,
+  type Mercado,
+  type Movimiento,
+  type Periodo,
+} from '@/lib/api'
 import {
   diasEntre,
   formatoFechaCorta,
@@ -30,15 +38,10 @@ const PERIODOS = [
   { value: '7', label: '7D' },
   { value: '30', label: '30D' },
 ] as const
-const TIPOS = [
-  { value: 'consumo', label: 'Súper' },
-  { value: 'todos', label: 'Todo' },
-] as const
-
 /** Qué subió, qué bajó y cuánto se movió cada cadena. Arranca con datos del server. */
-export function Panorama({ inicial }: { inicial: Mercado }) {
+export function Panorama({ inicial, categorias }: { inicial: Mercado; categorias: Categoria[] }) {
   const [periodo, setPeriodo] = useState<Periodo>(inicial.periodo)
-  const [tipo, setTipo] = useState<TipoProducto>('consumo')
+  const [tipo, setTipo] = useState<FiltroCategoria>('super')
   const [datos, setDatos] = useState(inicial)
   const [cargando, setCargando] = useState(false)
   const primera = useRef(true)
@@ -73,11 +76,10 @@ export function Panorama({ inicial }: { inicial: Mercado }) {
           </h2>
           <p className="text-ink-2 num mt-0.5 text-sm">Variación de precios {desde}</p>
         </div>
-        <div className="flex gap-2">
-          <Segmented label="Productos" options={TIPOS} value={tipo} onChange={setTipo} />
-          <Segmented label="Período" options={PERIODOS} value={periodo} onChange={setPeriodo} />
-        </div>
+        <Segmented label="Período" options={PERIODOS} value={periodo} onChange={setPeriodo} />
       </div>
+
+      <FiltroRubros categorias={categorias} valor={tipo} onChange={setTipo} />
 
       {/* Ojo: nada de opacity en este contenedor. Un ancestro con opacidad < 1 (o animada) se
           vuelve la raíz del backdrop en Chrome y el vidrio de adentro deja de pintar su
@@ -148,7 +150,7 @@ function Lista({
                       layoutId={`nombre-${p.id}`}
                       className="truncate text-[15px] font-medium tracking-[-0.01em]"
                     >
-                      {nombreLegible(p.nombre)}
+                      {nombreLegible(p.nombre, p.marca)}
                     </motion.p>
                     <p className="text-ink-3 truncate text-xs">
                       {[marcaLegible(p.marca), formatoPresentacion(p.cantidad, p.unidad)]
@@ -271,6 +273,56 @@ function ComoSeCalcula() {
           </motion.div>
         )}
       </AnimatePresence>
+    </div>
+  )
+}
+
+/** Filtro de rubro para los movimientos: "Todo el súper" o un rubro puntual. */
+function FiltroRubros({
+  categorias,
+  valor,
+  onChange,
+}: {
+  categorias: Categoria[]
+  valor: FiltroCategoria
+  onChange: (v: FiltroCategoria) => void
+}) {
+  const opciones = [
+    { slug: 'super', nombre: 'Todo el súper' },
+    ...categorias.filter((c) => c.super && c.productos > 0),
+  ]
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Rubro"
+      className="-mx-5 mb-4 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"
+    >
+      {opciones.map((c) => {
+        const activo = c.slug === valor
+        const Icono = iconoCategoria(c.slug)
+        return (
+          <button
+            key={c.slug}
+            type="button"
+            role="radio"
+            aria-checked={activo}
+            onClick={() => onChange(c.slug)}
+            className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors ${
+              activo ? 'text-accent-ink' : 'text-ink-2 hover:text-ink bg-fill'
+            }`}
+          >
+            {activo && (
+              <motion.span
+                layoutId="rubro-activo"
+                transition={spring.snappy}
+                className="bg-accent absolute inset-0 rounded-full"
+              />
+            )}
+            <Icono size={15} weight={activo ? 'bold' : 'light'} className="relative" aria-hidden />
+            <span className="relative">{c.nombre}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }

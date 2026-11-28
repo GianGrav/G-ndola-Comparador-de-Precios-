@@ -1,4 +1,5 @@
 import { CanastaDestacada, EnlaceCanasta } from '@/components/canasta/enlace'
+import { Rubros } from '@/components/categorias/rubros'
 import { Panorama } from '@/components/inicio/panorama'
 import { Search } from '@/components/search'
 import { Cifra, Delta } from '@/components/ui/price'
@@ -7,7 +8,13 @@ import { api } from '@/lib/api'
 import { diasEntre, formatoCompacto, formatoFechaLarga } from '@/lib/format'
 
 export default async function Home() {
-  const mercado = await api.mercado('7', 'consumo').catch(() => null)
+  const [mercado, categorias] = await Promise.all([
+    api.mercado('7', 'super').catch(() => null),
+    api
+      .categorias()
+      .then((r) => r.items)
+      .catch(() => []),
+  ])
   const r = mercado?.resumen
 
   return (
@@ -72,7 +79,9 @@ export default async function Home() {
         )}
       </section>
 
-      {mercado && <Panorama inicial={mercado} />}
+      {categorias.length > 0 && <Rubros categorias={categorias} />}
+
+      {mercado && <Panorama inicial={mercado} categorias={categorias} />}
 
       <footer className="text-ink-3 mt-auto pt-20 text-xs leading-relaxed">
         Datos oficiales del Sistema Electrónico de Publicidad de Precios Argentinos (SEPA),

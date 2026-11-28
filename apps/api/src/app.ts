@@ -11,6 +11,7 @@ import type { Db } from './db/client.js'
 import { compararRoutes } from './routes/comparar.js'
 import { healthRoutes } from './routes/health.js'
 import { canastasRoutes } from './routes/canastas.js'
+import { categoriasRoutes } from './routes/categorias.js'
 import { ipcRoutes } from './routes/ipc.js'
 import { mercadoRoutes } from './routes/mercado.js'
 import { productosRoutes } from './routes/productos.js'
@@ -54,6 +55,7 @@ export async function buildApp({ db, corsOrigin = '', logger = false }: AppOptio
   await app.register(healthRoutes)
   await app.register(mercadoRoutes)
   await app.register(canastasRoutes)
+  await app.register(categoriasRoutes)
   await app.register(ipcRoutes)
   await app.register(productosRoutes)
   await app.register(sucursalesRoutes)

@@ -164,12 +164,29 @@ describe('GET /mercado', () => {
   })
 
   it('no rankea productos con menos de 3 comercios', async () => {
-    const body = (await get('/mercado?tipo=todos')).json()
+    const body = (await get('/mercado?categoria=todos')).json()
     expect(body.subieron).toEqual([])
     expect(body.bajaron).toEqual([])
   })
 
   it('valida el período', async () => {
     expect((await get('/mercado?periodo=15')).statusCode).toBe(400)
+  })
+})
+
+describe('categorías', () => {
+  it('lista los rubros con productos con precio', async () => {
+    const { items } = (await get('/categorias')).json()
+    const almacen = items.find((c: { slug: string }) => c.slug === 'almacen')
+    // La yerba se categoriza como almacén al migrar; la leche, como lácteos.
+    expect(almacen).toMatchObject({ nombre: 'Almacén', super: true, productos: 1 })
+    expect(items.find((c: { slug: string }) => c.slug === 'tecnologia').super).toBe(false)
+  })
+
+  it('explora por categoría sin texto de búsqueda', async () => {
+    const r = await get('/productos?categoria=lacteos')
+    expect(r.statusCode).toBe(200)
+    expect(r.json().items.map((p: { id: number }) => p.id)).toEqual([ids.leche])
+    expect((await get('/productos?categoria=lacteos&q=yerba')).json().items).toEqual([])
   })
 })

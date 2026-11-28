@@ -113,3 +113,11 @@ def test_vistas_de_mercado(conn: psycopg.Connection, tmp_path: Path) -> None:
         (YERBA,),
     ).fetchone()
     assert v == (2700.0, 2500.0)
+
+
+def test_categoriza_productos_nuevos(conn: psycopg.Connection, tmp_path: Path) -> None:
+    _ingerir(conn, tmp_path, D1, comercios_dia1())
+    cats = dict(conn.execute("SELECT ean, categoria FROM productos").fetchall())
+    assert cats[YERBA] == "almacen"
+    assert cats["7790000000011"] == "tecnologia"  # LED TV
+    assert cats[LECHE] == "lacteos"

@@ -353,7 +353,9 @@ function Fila({ item }: { item: ItemCanasta }) {
           onClick={(e) => arrastro.current && e.preventDefault()}
           className="min-w-0 flex-1 select-none"
         >
-          <p className="truncate font-medium tracking-[-0.01em]">{nombreLegible(item.nombre)}</p>
+          <p className="truncate font-medium tracking-[-0.01em]">
+            {nombreLegible(item.nombre, item.marca)}
+          </p>
           <p className="text-ink-3 truncate text-xs">
             {[marcaLegible(item.marca), formatoPresentacion(item.presentacion, item.unidad)]
               .filter(Boolean)

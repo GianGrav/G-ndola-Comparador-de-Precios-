@@ -18,7 +18,7 @@ async function cargar(id: string) {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await cargar((await params).id)
-  return { title: nombreLegible(p.nombre) }
+  return { title: nombreLegible(p.nombre, p.marca) }
 }
 
 /** Ficha por URL directa (compartida, recargada): página completa en vez de sheet. */

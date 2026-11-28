@@ -12,8 +12,8 @@ import { Cadena, Fecha, RespuestaError } from '../schemas.js'
  * Reglas de los rankings (ver la migración para el porqué):
  * - el producto tiene que estar en 3+ comercios con precio en la fecha base;
  * - se descartan variaciones fuera de [-60 %, +150 %] como probables errores de carga;
- * - `tipo=consumo` (por defecto) deja solo productos vendidos por peso o volumen (alimentos,
- *   bebidas, limpieza): SEPA no trae categorías y sin filtro dominan celulares y heladeras.
+ * - `categoria=super` (por defecto) deja solo rubros de supermercado (migración 0005): sin
+ *   filtro dominan celulares y heladeras. También acepta un rubro puntual o `todos`.
  */
 const MIN_COMERCIOS = 3
 const VAR_MIN = -0.6
@@ -69,19 +69,27 @@ export const mercadoRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: {
         querystring: z.object({
           periodo: z.enum(['7', '30']).default('7'),
-          tipo: z.enum(['consumo', 'todos']).default('consumo'),
+          categoria: z
+            .string()
+            .regex(/^[a-z-]{2,30}$/)
+            .default('super'),
           limite: z.coerce.number().int().min(1).max(20).default(8),
         }),
         response: { 200: Respuesta, 404: RespuestaError },
       },
     },
     async (req, reply) => {
-      const { periodo, tipo, limite } = req.query
+      const { periodo, categoria, limite } = req.query
       // Nombres de columna fijos según el período (no vienen del usuario sin validar).
       const v = sql.raw(periodo === '7' ? 'var_7d' : 'var_30d')
       const n = sql.raw(periodo === '7' ? 'comercios_7d' : 'comercios_30d')
       const base = sql.raw(periodo === '7' ? 'base7' : 'base30')
-      const filtroTipo = tipo === 'consumo' ? sql`AND p.unidad IN ('g', 'ml')` : sql``
+      const filtroTipo =
+        categoria === 'todos'
+          ? sql``
+          : categoria === 'super'
+            ? sql`AND p.categoria IN (SELECT slug FROM categorias WHERE super)`
+            : sql`AND p.categoria = ${categoria}`
 
       const [resumen] = await app.db.execute<{
         hoy: string

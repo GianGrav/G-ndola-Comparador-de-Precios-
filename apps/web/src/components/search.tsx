@@ -198,7 +198,7 @@ function Resultado({
       >
         <div className="min-w-0 flex-1">
           <motion.p layoutId={`nombre-${p.id}`} className="truncate font-medium tracking-[-0.01em]">
-            {nombreLegible(p.nombre)}
+            {nombreLegible(p.nombre, p.marca)}
           </motion.p>
           <p className="text-ink-2 truncate text-sm">
             {[marcaLegible(p.marca), presentacion].filter(Boolean).join(' · ')}

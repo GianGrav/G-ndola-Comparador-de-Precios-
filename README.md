@@ -115,6 +115,11 @@ migraciones SQL).
   Carrefour comparten datos y cuentan una vez), 3+ comercios para entrar al ranking, variaciones
   fuera de [−60 %, +150 %] descartadas como errores de carga e índices como promedio geométrico
   recortado (la mediana daba 0 %: en pocos días casi ningún precio cambia).
+- **Rubros derivados del nombre.** SEPA no trae categorías: `categorizar()` (migración 0005) las
+  asigna con palabras clave en un orden pensado con datos reales ("yerba mate pomelo" es
+  Almacén, "Coca Cola LAT" es Bebidas). El inicio muestra por defecto solo rubros de súper (sin
+  celulares ni heladeras) y `/rubro/:slug` permite explorar sin escribir. ~45 % queda en
+  "Otros" (nombres muy abreviados); se reduce sumando palabras a las reglas.
 - **Canasta: precio típico.** Cada producto vale la mediana entre cadenas de la mediana de cada
   una. La evolución usa solo productos con precio al principio y al final del período, para medir
   precios y no altas o bajas de productos.

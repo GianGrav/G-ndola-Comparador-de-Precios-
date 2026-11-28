@@ -71,8 +71,10 @@ def cargar_comercio(
         _copy(cur, "stg", precios.select(_COLUMNAS_STAGING))
 
         cur.execute(
-            """INSERT INTO productos (ean, nombre, marca, cantidad, unidad)
-               SELECT DISTINCT ON (ean) ean, nombre, marca, cantidad, unidad
+            # categorizar() deriva el rubro del nombre (migración 0005).
+            """INSERT INTO productos (ean, nombre, marca, cantidad, unidad, categoria)
+               SELECT DISTINCT ON (ean) ean, nombre, marca, cantidad, unidad,
+                      categorizar(nombre, unidad)
                FROM stg ORDER BY ean
                ON CONFLICT (ean) DO NOTHING"""
         )

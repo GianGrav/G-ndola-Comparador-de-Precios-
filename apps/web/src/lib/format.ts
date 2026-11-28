@@ -63,17 +63,89 @@ export function precioPorUnidad(
   unidad: string | null,
 ): string | null {
   if (!cantidad || !unidad) return null
-  if (unidad === 'g') return `${formatoPrecio((precio / cantidad) * 1000)}/kg`
-  if (unidad === 'ml') return `${formatoPrecio((precio / cantidad) * 1000)}/L`
-  if (unidad === 'un' && cantidad > 1) return `${formatoPrecio(precio / cantidad)}/u`
+  // Redondeado: los centavos en un precio por kilo no aportan y ensucian.
+  if (unidad === 'g') return `${formatoPrecio(Math.round((precio / cantidad) * 1000))}/kg`
+  if (unidad === 'ml') return `${formatoPrecio(Math.round((precio / cantidad) * 1000))}/L`
+  if (unidad === 'un' && cantidad > 1) return `${formatoPrecio(Math.round(precio / cantidad))}/u`
   return null
 }
 
+/** Abreviaturas frecuentes de SEPA → palabra completa (sobre texto en minúsculas). */
+const ABREVIATURAS: [RegExp, string][] = [
+  [/\blv\b/g, 'larga vida'],
+  [/\bdesc\b\.?/g, 'descremada'],
+  [/\bdescr\b\.?/g, 'descremada'],
+  // Solo al principio de una palabra: "a/c/d/b9" son vitaminas, no "a con de b9".
+  [/(^|[\s.,])c\/\s*/g, '$1con '],
+  [/(^|[\s.,])s\/\s*/g, '$1sin '],
+  [/(^|[\s.,])d\/\s*/g, '$1de '],
+  [/(^|[\s.,])p\/\s*/g, '$1para '],
+  [/\bvit\b\.?/g, 'vitaminas'],
+  [/\bsab\b\.?/g, 'sabor'],
+  [/\bdulc\b\.?/g, 'dulce'],
+  [/\balim\b\.?/g, 'alimento'],
+  [/\bperr\b\.?/g, 'perro'],
+  [/\bgall\b\.?/g, 'galletitas'],
+  [/\bshamp\b\.?/g, 'shampoo'],
+  [/\bacond\b\.?/g, 'acondicionador'],
+  [/\bdesod\b\.?/g, 'desodorante'],
+  [/\binf\b\.?/g, 'infantil'],
+  [/\bchoc\b\.?/g, 'chocolate'],
+  [/\bfrut\b\.?/g, 'frutilla'],
+  [/\bvain\b\.?/g, 'vainilla'],
+]
+
+/** Palabras que se escriben con tilde y SEPA suele mandar sin ella. */
+const TILDES: Record<string, string> = {
+  azucar: 'azúcar',
+  cafe: 'café',
+  te: 'té',
+  limon: 'limón',
+  jamon: 'jamón',
+  algodon: 'algodón',
+  jabon: 'jabón',
+  melon: 'melón',
+  salmon: 'salmón',
+  atun: 'atún',
+  pure: 'puré',
+  mani: 'maní',
+  serenisima: 'Serenísima',
+  anonima: 'Anónima',
+  liquido: 'líquido',
+  clasico: 'clásico',
+  clasica: 'clásica',
+  higienico: 'higiénico',
+  organico: 'orgánico',
+  rapido: 'rápido',
+  pequeno: 'pequeño',
+  nino: 'niño',
+  tia: 'tía',
+  ninos: 'niños',
+}
+
+/** Siglas que van en mayúsculas aunque el resto se pase a oración. */
+const SIGLAS = new Set([
+  'tacc',
+  'uat',
+  'uht',
+  'xl',
+  'xxl',
+  'xxxl',
+  'fps',
+  'led',
+  'tv',
+  'usb',
+  'pet',
+])
+
 /**
- * Los nombres de SEPA vienen en mayúsculas y con abreviaturas ("YERBA MATE  PLAYADITO PAQ 500
- * GRM"). Pasamos a oración y sacamos la presentación del final, que mostramos aparte.
+ * Los nombres de SEPA vienen en mayúsculas y con abreviaturas ("LECHE ENTERA LA SERENISIMA LV
+ * VIT A/C/D"). Los pasamos a oración ("Leche entera La Serenísima larga vida vitaminas A/C/D"):
+ * - la presentación (500 GRM, PAQ, BOT) se saca: se muestra aparte;
+ * - la marca, si se conoce, vuelve con sus mayúsculas;
+ * - se expanden abreviaturas, se ponen tildes frecuentes y se respetan siglas.
  */
-export function nombreLegible(nombre: string): string {
+export function nombreLegible(nombre: string, marca?: string | null): string {
   const limpio = nombre
     .replace(/\s+/g, ' ')
     // Sufijo de Changomas: "BSA-3000-gr.", "LAT-473-cc."
@@ -93,14 +165,57 @@ export function nombreLegible(nombre: string): string {
   const mayus = letras.replace(/[^A-ZÁÉÍÓÚÑ]/g, '').length
   const gritado = /\b[A-ZÁÉÍÓÚÑ]{4,}\b/.test(base)
   if (letras.length > 0 && mayus / letras.length < 0.6 && !gritado) return base
-  const minus = base.toLowerCase()
-  return minus.charAt(0).toUpperCase() + minus.slice(1)
+
+  let texto = base.replace(/ñ/g, 'Ñ').toLowerCase()
+  for (const [patron, reemplazo] of ABREVIATURAS) texto = texto.replace(patron, reemplazo)
+
+  // 1) La marca vuelve con sus mayúsculas ("playadito" → "Playadito"), comparando sin tildes.
+  const marcaTitulo = marcaATitulo(marca ?? null)
+  if (marcaTitulo && marcaTitulo.length > 1) {
+    const plano = sinTildes(texto)
+    const buscado = sinTildes(marcaTitulo.toLowerCase())
+    const i = plano.search(new RegExp(`(^|\\s)${escaparRegex(buscado)}(?=[\\s,.;]|$)`))
+    if (i >= 0) {
+      const inicio = plano[i] === ' ' ? i + 1 : i
+      texto = texto.slice(0, inicio) + marcaTitulo + texto.slice(inicio + buscado.length)
+    }
+  }
+
+  // 2) Tildes frecuentes y siglas, palabra por palabra, respetando la mayúscula inicial.
+  texto = texto
+    .split(/(\s+)/)
+    .map(arreglarPalabra)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+[.,;]\s+/g, ' ') // puntos o comas sueltos entre palabras
+    .replace(/[\s,;.]+$/, '') // la presentación se fue y dejó una coma colgando
+    .trim()
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
 }
 
-/** "LA SERENISIMA" → "La Serenisima". Las siglas sin vocales (YPF, BGH) quedan en mayúsculas. */
-export function marcaLegible(marca: string | null): string | null {
+function arreglarPalabra(palabra: string): string {
+  const solo = palabra.replace(/[.,]$/, '')
+  const minus = solo.toLowerCase()
+  const conTilde = TILDES[minus]
+  if (conTilde) {
+    const empiezaMayus = solo.charAt(0) !== solo.charAt(0).toLowerCase()
+    const final = empiezaMayus ? conTilde.charAt(0).toUpperCase() + conTilde.slice(1) : conTilde
+    return palabra.replace(solo, final)
+  }
+  if (SIGLAS.has(minus)) return palabra.toUpperCase()
+  // Vitaminas y fórmulas tipo "a/c/d/b9" en mayúsculas.
+  if (/^[a-z]\d*(\/[a-z]\d*)+$/.test(minus)) return palabra.toUpperCase()
+  // Modelos y capacidades con letras y números: "a27", "5g", "256gb".
+  if (/^[a-z]*\d+[a-z]*$/.test(minus) && /[a-z]/.test(minus)) return palabra.toUpperCase()
+  return palabra
+}
+
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '')
+const escaparRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Marca en formato título, sin tildes agregadas (para buscarla dentro del nombre). */
+function marcaATitulo(marca: string | null): string | null {
   if (!marca) return null
-  // Algunos comercios mandan la ñ en minúscula dentro de una marca en mayúsculas ("TRES NIñAS").
   const normal = marca.replace(/ñ/g, 'Ñ')
   if (normal !== normal.toUpperCase()) return marca
   return normal
@@ -112,6 +227,13 @@ export function marcaLegible(marca: string | null): string | null {
         : p.charAt(0).toUpperCase() + p.slice(1),
     )
     .join('')
+}
+
+/** "LA SERENISIMA" → "La Serenisima". Las siglas sin vocales (YPF, BGH) quedan en mayúsculas. */
+export function marcaLegible(marca: string | null): string | null {
+  // Algunos comercios mandan la ñ en minúscula dentro de una marca en mayúsculas ("TRES NIñAS").
+  const titulo = marcaATitulo(marca)
+  return titulo ? titulo.split(/(\s+)/).map(arreglarPalabra).join('') : null
 }
 
 const CADENAS_CORTAS: Record<string, string> = {

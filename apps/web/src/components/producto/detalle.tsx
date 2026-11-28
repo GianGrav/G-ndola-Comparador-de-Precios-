@@ -103,7 +103,7 @@ export function ProductoDetalle({ producto }: { producto: Producto }) {
           layoutId={`nombre-${producto.id}`}
           className="font-display text-title mt-1 font-semibold text-balance"
         >
-          {nombreLegible(producto.nombre)}
+          {nombreLegible(producto.nombre, producto.marca)}
         </motion.h1>
         <p className="text-ink-3 mt-1 font-mono text-xs font-light tracking-wider">
           EAN {producto.ean}

@@ -1,4 +1,4 @@
-﻿"""CLI de la ingesta.
+"""CLI de la ingesta.
 
 gondola-ingest migrar
 gondola-ingest sepa [--dias 7] [--zona amba]      # descarga de datos.gob.ar y carga

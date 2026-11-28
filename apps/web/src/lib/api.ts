@@ -70,7 +70,17 @@ export interface Movimiento {
 }
 
 export type Periodo = '7' | '30'
-export type TipoProducto = 'consumo' | 'todos'
+/** 'super' (rubros de supermercado), 'todos' o el slug de un rubro. */
+export type FiltroCategoria = string
+
+export interface Categoria {
+  slug: string
+  nombre: string
+  super: boolean
+  productos: number
+}
+
+export type OrdenExplorar = 'cadenas' | 'precio'
 
 export interface Mercado {
   periodo: Periodo
@@ -131,8 +141,14 @@ export const api = {
       signal,
     }),
   health: () => get<Health>('/health', DIARIO),
-  mercado: (periodo: Periodo = '7', tipo: TipoProducto = 'consumo', signal?: AbortSignal) =>
-    get<Mercado>(`/mercado?periodo=${periodo}&tipo=${tipo}`, { ...DIARIO, signal }),
+  mercado: (periodo: Periodo = '7', categoria: FiltroCategoria = 'super', signal?: AbortSignal) =>
+    get<Mercado>(`/mercado?periodo=${periodo}&categoria=${categoria}`, { ...DIARIO, signal }),
+  categorias: () => get<{ items: Categoria[] }>('/categorias', DIARIO),
+  explorar: (categoria: string, orden: OrdenExplorar, page = 1, signal?: AbortSignal) =>
+    get<{ items: ProductoResumen[]; page: number; hayMas: boolean }>(
+      `/productos?categoria=${categoria}&orden=${orden}&page=${page}`,
+      { ...DIARIO, signal },
+    ),
 }
 
 // ---------- Canastas ----------

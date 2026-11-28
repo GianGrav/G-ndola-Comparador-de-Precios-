@@ -38,6 +38,7 @@ export async function sembrar(sql: postgres.Sql) {
   await sql`INSERT INTO productos (ean, nombre, marca, cantidad, unidad) VALUES
             ('7790000000028', 'YERBA MATE PLAYADITO PAQ 500 GRM', 'PLAYADITO', 500, 'g'),
             ('7790000000035', 'Leche Entera Sachet 1 L', 'La Serenísima', 1000, 'ml')`
+  await sql`UPDATE productos SET categoria = categorizar(nombre, unidad)`
   // precios: solo cambios
   await sql`INSERT INTO precios (producto_id, sucursal_id, fecha, precio_lista, precio_promo1, promo1_desc) VALUES
             (1, 1, '2026-11-15', 2500, NULL, NULL),
