@@ -255,7 +255,7 @@ function ComoSeCalcula() {
               </li>
               <li>
                 “Todo el súper” deja afuera ropa, hogar, electro y tecnología. SEPA no informa
-                rubros: se deducen del nombre de cada producto.
+                categorías: se deducen del nombre de cada producto.
               </li>
               <li>
                 La variación de una cadena es un promedio geométrico de sus productos, con cada
@@ -286,7 +286,7 @@ function FiltroRubros({
   return (
     <div
       role="radiogroup"
-      aria-label="Rubro"
+      aria-label="Categoría"
       className="-mx-5 mb-4 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]"
     >
       {opciones.map((c) => {

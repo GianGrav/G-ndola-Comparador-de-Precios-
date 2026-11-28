@@ -158,8 +158,8 @@ export function MiCanasta({ categorias }: { categorias: Categoria[] }) {
           </h2>
           <Search />
           <p className="text-ink-3 mt-3 text-sm">
-            O explorá por rubro desde el{' '}
-            <Link href="/#rubros" className="text-accent font-medium">
+            O explorá por categoría desde el{' '}
+            <Link href="/#categorias" className="text-accent font-medium">
               inicio
             </Link>
             .
@@ -906,10 +906,10 @@ function Vacia() {
           guarda en este navegador.
         </p>
         <Link
-          href="/#rubros"
+          href="/#categorias"
           className="bg-accent text-accent-ink etiqueta mt-2 rounded-full px-4 py-2.5 text-[12px]"
         >
-          Explorar por rubro
+          Explorar por categoría
         </Link>
       </div>
       <Search />

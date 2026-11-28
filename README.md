@@ -99,25 +99,25 @@ El formato real de los archivos y sus rarezas están en
 Fastify + Zod (validación de entrada y salida) + Drizzle (solo tipado: el esquema lo definen las
 migraciones SQL).
 
-| Endpoint                                                | Qué devuelve                                                          |
-| ------------------------------------------------------- | --------------------------------------------------------------------- |
-| `GET /health`                                           | Estado de la base y última corrida de ingesta                         |
-| `GET /productos?q=&ean=&page=`                          | Búsqueda por nombre o marca (tolera errores de tipeo) o por EAN       |
-| `GET /productos?categoria=&subcategoria=&marca=&orden=` | Explorar un rubro; `orden=cadenas\|precio\|unidad` (por kilo/litro)   |
-| `GET /categorias` · `GET /categorias/:slug`             | Rubros; el detalle trae subrubros y marcas con productos              |
-| `GET /productos/:id`                                    | Precio actual por cadena (mín, máx, mediana) y variación 7/30/90 días |
-| `GET /productos/:id/alternativas`                       | Parecidos del mismo subrubro más baratos por kilo o litro             |
-| `GET /productos/:id/historial?desde=&hasta=&cadena=`    | Serie diaria por cadena (máx. 400 días, por defecto 90)               |
-| `GET /sucursales/cercanas?lat=&lng=&radio=`             | Sucursales dentro del radio (m), ordenadas por distancia              |
-| `GET /comparar?productos=ids&sucursales=ids`            | Matriz de precios vigentes y total por sucursal, con faltantes        |
-| `GET /mercado?periodo=7\|30&tipo=consumo\|todos`        | Resumen del día, índice general, más subieron/bajaron, por cadena     |
-| `POST /canastas` · `GET` · `PATCH /canastas/:id`        | Crear, leer y renombrar una canasta (sin login: el id es la llave)    |
-| `POST /canastas/:id/items` · `DELETE …/items/:id`       | Agregar o cambiar cantidad, quitar (`DELETE …/items` vacía)           |
-| `GET /canastas/:id/cerca?lat=&lng=&radio=`              | Total de la canasta en cada sucursal cercana, con sus precios         |
-| `GET /canastas/:id/alternativas`                        | La mejor alternativa por kilo de cada producto                        |
-| `GET /mercado/rubros?periodo=7\|30`                     | Índice del súper y de cada rubro                                      |
-| `GET /canastas/:id/evolucion?dias=`                     | Serie del total y comparación con el IPC                              |
-| `GET /ipc?desde=&hasta=&series=`                        | IPC GBA general y alimentos, con variación mensual e interanual       |
+| Endpoint                                                | Qué devuelve                                                             |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /health`                                           | Estado de la base y última corrida de ingesta                            |
+| `GET /productos?q=&ean=&page=`                          | Búsqueda por nombre o marca (tolera errores de tipeo) o por EAN          |
+| `GET /productos?categoria=&subcategoria=&marca=&orden=` | Explorar una categoría; `orden=cadenas\|precio\|unidad` (por kilo/litro) |
+| `GET /categorias` · `GET /categorias/:slug`             | Categorías; el detalle trae subcategorías y marcas con productos         |
+| `GET /productos/:id`                                    | Precio actual por cadena (mín, máx, mediana) y variación 7/30/90 días    |
+| `GET /productos/:id/alternativas`                       | Parecidos de la misma subcategoría más baratos por kilo o litro          |
+| `GET /productos/:id/historial?desde=&hasta=&cadena=`    | Serie diaria por cadena (máx. 400 días, por defecto 90)                  |
+| `GET /sucursales/cercanas?lat=&lng=&radio=`             | Sucursales dentro del radio (m), ordenadas por distancia                 |
+| `GET /comparar?productos=ids&sucursales=ids`            | Matriz de precios vigentes y total por sucursal, con faltantes           |
+| `GET /mercado?periodo=7\|30&tipo=consumo\|todos`        | Resumen del día, índice general, más subieron/bajaron, por cadena        |
+| `POST /canastas` · `GET` · `PATCH /canastas/:id`        | Crear, leer y renombrar una canasta (sin login: el id es la llave)       |
+| `POST /canastas/:id/items` · `DELETE …/items/:id`       | Agregar o cambiar cantidad, quitar (`DELETE …/items` vacía)              |
+| `GET /canastas/:id/cerca?lat=&lng=&radio=`              | Total de la canasta en cada sucursal cercana, con sus precios            |
+| `GET /canastas/:id/alternativas`                        | La mejor alternativa por kilo de cada producto                           |
+| `GET /mercado/categorias?periodo=7\|30`                 | Índice del súper y de cada categoría                                     |
+| `GET /canastas/:id/evolucion?dias=`                     | Serie del total y comparación con el IPC                                 |
+| `GET /ipc?desde=&hasta=&series=`                        | IPC GBA general y alimentos, con variación mensual e interanual          |
 
 ### Decisiones
 
@@ -135,15 +135,15 @@ migraciones SQL).
   Carrefour comparten datos y cuentan una vez), 3+ comercios para entrar al ranking, variaciones
   fuera de [−60 %, +150 %] descartadas como errores de carga e índices como promedio geométrico
   recortado (la mediana daba 0 %: en pocos días casi ningún precio cambia).
-- **Rubros derivados del nombre.** SEPA no trae categorías: `categorizar()` (migración 0005) las
+- **Categorías derivadas del nombre.** SEPA no trae categorías: `categorizar()` (migración 0005) las
   asigna con palabras clave en un orden pensado con datos reales ("yerba mate pomelo" es
-  Almacén, "Coca Cola LAT" es Bebidas). El inicio muestra por defecto solo rubros de súper (sin
-  celulares ni heladeras) y `/rubro/:slug` permite explorar sin escribir. ~45 % queda en
+  Almacén, "Coca Cola LAT" es Bebidas). El inicio muestra por defecto solo categorías de súper (sin
+  celulares ni heladeras) y `/categoria/:slug` permite explorar sin escribir. ~45 % queda en
   "Otros" (nombres muy abreviados); se reduce sumando palabras a las reglas.
-- **Subrubros y rubros fuera del súper** (migración 0006). Con datos reales, "Otros" era sobre
+- **Subcategorías y categorías fuera del súper** (migración 0006). Con datos reales, "Otros" era sobre
   todo ropa, libros, juguetes y ferretería (Carrefour y Coto informan todo su catálogo): se
-  sumaron esos rubros y "Otros" bajó del 45 % al 25 %. Cada rubro tiene subrubros
-  (`subcategorizar()`), y un trigger en `productos` completa rubro y subrubro al insertar, así
+  sumaron esas categorías y "Otros" bajó del 45 % al 25 %. Cada categoría tiene subcategorías
+  (`subcategorizar()`), y un trigger en `productos` completa categoría y subcategoría al insertar, así
   la ingesta no necesita saber nada.
 - **Precios dudosos** (migración 0007). Un precio de cadena es dudoso si el producto lo venden
   3+ cadenas y cobra menos de la mitad o más del doble de la mediana de las demás (con datos
@@ -153,7 +153,7 @@ migraciones SQL).
   la mediana de su cadena.
 - **Sin repetidos al listar.** Mismo nombre y presentación con distinto EAN (cada cadena carga el
   suyo) se muestran una vez, la versión que venden más cadenas.
-- **Alternativas "más barato por kilo".** Mismo subrubro, misma primera palabra o nombre
+- **Alternativas "más barato por kilo".** Misma subcategoría, misma primera palabra o nombre
   parecido (`pg_trgm`), presentación entre la mitad y el doble, 2+ cadenas y al menos 5 % más
   barato por kilo o litro.
 - **Canasta en el navegador.** La canasta trae el precio de cada producto en cada cadena; los

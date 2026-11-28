@@ -106,14 +106,14 @@ export function PanelDatos({
 
       <div className="grid gap-10 lg:grid-cols-2">
         <Barras
-          titulo="Por rubro"
+          titulo="Por categoría"
           nota="variación típica de sus productos"
           filas={rubros.rubros.map((x) => ({
             clave: x.slug,
             nombre: x.nombre,
             valor: x.variacion ?? 0,
             detalle: `${x.productos.toLocaleString('es-AR')} productos`,
-            href: `/rubro/${x.slug}`,
+            href: `/categoria/${x.slug}`,
             icono: x.slug,
           }))}
         />

@@ -173,7 +173,7 @@ export const mercadoRoutes: FastifyPluginAsyncZod = async (app) => {
   // Índice por rubro (y del súper en conjunto): promedio geométrico recortado de la variación
   // de cada producto, la misma cuenta que el índice general. Para la pestaña Datos y el inicio.
   app.get(
-    '/mercado/rubros',
+    '/mercado/categorias',
     {
       schema: {
         querystring: z.object({ periodo: z.enum(['7', '30']).default('7') }),

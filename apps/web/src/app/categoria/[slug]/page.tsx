@@ -58,16 +58,16 @@ export default async function RubroPagina({ params, searchParams }: Props) {
           <h1 className="font-display text-display font-semibold">{r.nombre}</h1>
           <p className="text-ink-2 num mt-1 text-sm">
             {r.productos.toLocaleString('es-AR')} productos con precio hoy en AMBA
-            {r.subcategorias.length > 1 && ` · ${r.subcategorias.length} subrubros`}
+            {r.subcategorias.length > 1 && ` · ${r.subcategorias.length} subcategorías`}
           </p>
         </div>
       </div>
 
       <Explorar key={r.slug} rubro={r} inicial={{ sub: subValido }} />
 
-      <nav aria-label="Otros rubros" className="mt-16">
+      <nav aria-label="Otras categorías" className="mt-16">
         {[
-          { titulo: 'Otros rubros del súper', lista: otros.filter((c) => c.super) },
+          { titulo: 'Otras categorías del súper', lista: otros.filter((c) => c.super) },
           {
             titulo: 'Más allá del súper',
             lista: otros.filter((c) => !c.super && c.slug !== 'otros'),
@@ -83,7 +83,7 @@ export default async function RubroPagina({ params, searchParams }: Props) {
                     return (
                       <li key={c.slug}>
                         <Link
-                          href={`/rubro/${c.slug}`}
+                          href={`/categoria/${c.slug}`}
                           className="bg-fill hover:bg-fill-2 etiqueta flex items-center gap-1.5 rounded-full py-2 pr-3.5 pl-2.5 text-[12px] transition-colors"
                         >
                           <I size={16} weight="light" aria-hidden /> {c.nombre}

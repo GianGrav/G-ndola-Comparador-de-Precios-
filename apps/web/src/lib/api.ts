@@ -214,7 +214,7 @@ export const api = {
     get<Mercado>(`/mercado?periodo=${periodo}&categoria=${categoria}`, { ...DIARIO, signal }),
   categorias: () => get<{ items: Categoria[] }>('/categorias', DIARIO),
   indiceRubros: (periodo: Periodo = '7') =>
-    get<IndiceRubros>(`/mercado/rubros?periodo=${periodo}`, DIARIO),
+    get<IndiceRubros>(`/mercado/categorias?periodo=${periodo}`, DIARIO),
   ipc: (desde: string) =>
     get<{ series: SerieIpc[] }>(`/ipc?desde=${desde}&series=general,alimentos`, DIARIO),
   alternativas: (id: number, signal?: AbortSignal) =>

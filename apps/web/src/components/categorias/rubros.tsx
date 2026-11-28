@@ -25,7 +25,7 @@ const SPAN = {
 const ancho = (n: number, cols: number) => cols - ((n - 1) % cols)
 
 /**
- * "Explorá por rubro": otra forma de buscar, sin escribir. Los rubros del súper como grilla de
+ * "Explorá por categoría": otra forma de buscar, sin escribir. Los rubros del súper como grilla de
  * baldosas (3 por fila en mobile, 7 en desktop; la primera se estira para no dejar huecos) y, aparte, lo que no es súper (ropa,
  * hogar, tecnología...) para que se sepa dónde quedó.
  */
@@ -34,10 +34,10 @@ export function Rubros({ categorias }: { categorias: Categoria[] }) {
   const delSuper = visibles.filter((c) => c.super)
   const resto = visibles.filter((c) => !c.super)
   return (
-    <section aria-labelledby="rubros" className="mt-14">
+    <section aria-labelledby="categorias" className="mt-14">
       <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h2 id="rubros" className="font-display text-title font-semibold">
-          Explorá por rubro
+        <h2 id="categorias" className="font-display text-title font-semibold">
+          Explorá por categoría
         </h2>
         <p className="text-ink-3 meta hidden sm:block">sin escribir: elegí y filtrá</p>
       </div>
@@ -56,7 +56,7 @@ export function Rubros({ categorias }: { categorias: Categoria[] }) {
           return (
             <li key={c.slug} className={span}>
               <Link
-                href={`/rubro/${c.slug}`}
+                href={`/categoria/${c.slug}`}
                 className="glass rounded-card group relative flex h-full min-h-28 flex-col gap-3 p-3 transition-transform active:scale-[0.97] sm:p-4"
               >
                 <Icono
@@ -88,7 +88,7 @@ export function Rubros({ categorias }: { categorias: Categoria[] }) {
               return (
                 <li key={c.slug} className="shrink-0">
                   <Link
-                    href={`/rubro/${c.slug}`}
+                    href={`/categoria/${c.slug}`}
                     className="border-hairline hover:bg-fill etiqueta flex h-full items-center gap-2 rounded-full border py-2 pr-4 pl-3 text-[12px] transition-colors sm:rounded-card sm:py-3"
                   >
                     <Icono size={17} weight="light" aria-hidden />

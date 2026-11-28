@@ -120,7 +120,7 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
               onChange={(e) => setTexto(e.target.value)}
               placeholder={`Buscar en ${(subActivo?.nombre ?? rubro.nombre).toLowerCase()}`}
               className="placeholder:text-ink-3 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
-              aria-label="Buscar dentro del rubro"
+              aria-label="Buscar dentro de la categoría"
             />
             {texto && (
               <button
@@ -246,7 +246,7 @@ function Subrubros({
   ]
   if (opciones.length <= 2) return null
   return (
-    <nav aria-label="Subrubros" className="mb-5 lg:mb-0">
+    <nav aria-label="Subcategorías" className="mb-5 lg:mb-0">
       <ul className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] lg:sticky lg:top-6 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0">
         {opciones.map((s) => {
           const activo = s.slug === valor

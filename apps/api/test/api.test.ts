@@ -206,7 +206,7 @@ describe('categorías', () => {
   })
 
   it('arma el índice por rubro', async () => {
-    const r = await get('/mercado/rubros?periodo=7')
+    const r = await get('/mercado/categorias?periodo=7')
     expect(r.statusCode).toBe(200)
     expect(r.json()).toMatchObject({ periodo: '7', super: { productos: 0 }, rubros: [] })
   })
