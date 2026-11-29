@@ -63,3 +63,15 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest
+
+  # Que las imágenes de producción sigan construyendo (docs/deploy.md).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f apps/api/Dockerfile -t gondola-api .
+      - run: docker build -f apps/ingest/Dockerfile -t gondola-ingest .
+      - run: docker compose -f docker-compose.prod.yml config --quiet
+        env:
+          POSTGRES_PASSWORD: ci
+          API_DOMAIN: api.example.com

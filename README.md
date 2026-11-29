@@ -46,6 +46,11 @@ Referencia visual: Wallet, Stocks y Weather de iOS. El sistema de diseño está 
   contexto, y por URL directa es una página completa. Gráfico estilo Stocks con scrub.
 - **Movimiento con springs** y respeto por `prefers-reduced-motion`.
 
+## Deploy
+
+Web en Vercel; API, base e ingesta diaria en un servidor con Docker
+(`docker-compose.prod.yml`, HTTPS con Caddy). Paso a paso en [docs/deploy.md](docs/deploy.md).
+
 ## Ingesta de SEPA
 
 ```sh

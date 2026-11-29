@@ -1,0 +1,66 @@
+# Producción: base + API + ingesta diaria + HTTPS. La web va en Vercel.
+#   cp deploy/.env.prod.example .env   (y completarlo)
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Ver docs/deploy.md.
+name: gondola
+
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gondola
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: gondola
+    # Las vistas materializadas ordenan millones de filas: más memoria compartida que el default.
+    shm_size: 512mb
+    command: postgres -c shared_buffers=512MB -c work_mem=32MB -c maintenance_work_mem=256MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U gondola -d gondola']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://gondola:${POSTGRES_PASSWORD}@db:5432/gondola
+      # La web llama a la API desde el servidor de Vercel y por su propio /api: CORS solo hace
+      # falta si alguien la consume directo desde un navegador.
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+      LOG_LEVEL: info
+    depends_on:
+      db: { condition: service_healthy }
+
+  ingest:
+    build: { context: ., dockerfile: apps/ingest/Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://gondola:${POSTGRES_PASSWORD}@db:5432/gondola
+      INGESTA_HORA: ${INGESTA_HORA:-11:00}
+    volumes:
+      - sepa:/data
+    depends_on:
+      db: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Falta API_DOMAIN en .env}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  sepa:
+  caddy:

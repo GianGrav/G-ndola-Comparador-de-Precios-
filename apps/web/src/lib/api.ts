@@ -1,6 +1,6 @@
 /**
  * Cliente de la API. Los tipos reflejan los esquemas Zod de apps/api (respuesta validada allá).
- * En el server usa API_URL (red interna); en el navegador, NEXT_PUBLIC_API_URL.
+ * En el server usa API_URL; en el navegador, /api del mismo sitio (proxy a API_URL).
  */
 
 export interface Cadena {
@@ -185,7 +185,8 @@ function base() {
   if (typeof window === 'undefined') {
     return process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
   }
-  return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'
+  // En el navegador, por el proxy /api de Next (ver next.config.ts).
+  return process.env.NEXT_PUBLIC_API_URL ?? '/api'
 }
 
 async function get<T>(path: string, init?: RequestInit & { next?: { revalidate?: number } }) {

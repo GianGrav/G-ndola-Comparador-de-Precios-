@@ -27,3 +27,4 @@ data/
 .coverage
 .DS_Store
 logs/
+*.dump
