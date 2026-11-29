@@ -219,6 +219,12 @@ export const api = {
     get<{ series: SerieIpc[] }>(`/ipc?desde=${desde}&series=general,alimentos`, DIARIO),
   alternativas: (id: number, signal?: AbortSignal) =>
     get<{ items: Alternativa[] }>(`/productos/${id}/alternativas`, { ...DIARIO, signal }),
+  /** En qué categorías aparece una búsqueda, de la coincidencia más fuerte a la más débil. */
+  categoriasDe: (q: string, signal?: AbortSignal) =>
+    get<{ items: { slug: string; nombre: string; productos: number }[] }>(
+      `/productos/categorias?q=${encodeURIComponent(q)}`,
+      { ...DIARIO, signal },
+    ),
   rubro: (slug: string, subcategoria?: string | null, signal?: AbortSignal) =>
     get<Rubro>(
       `/categorias/${slug}${subcategoria ? `?subcategoria=${encodeURIComponent(subcategoria)}` : ''}`,

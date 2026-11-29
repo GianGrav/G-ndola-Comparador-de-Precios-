@@ -169,6 +169,45 @@ export const productosRoutes: FastifyPluginAsyncZod = async (app) => {
     },
   )
 
+  // ¿En qué categorías está lo que busco? Para que una búsqueda dentro de una categoría que no
+  // encuentra nada pueda decir "está en Bebidas" en vez de quedar en blanco.
+  app.get(
+    '/productos/categorias',
+    {
+      schema: {
+        querystring: z.object({ q: z.string().trim().min(2).max(100) }),
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({ slug: z.string(), nombre: z.string(), productos: z.number() }),
+            ),
+          }),
+        },
+      },
+    },
+    async (req) => {
+      const { q } = req.query
+      const rows = await app.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(UMBRAL_SIMILITUD)}, true)`,
+        )
+        return tx.execute<{ slug: string; nombre: string; productos: number }>(sql`
+          SELECT c.slug, c.nombre, count(*)::int AS productos
+          FROM productos p
+          JOIN categorias c ON c.slug = p.categoria
+          WHERE f_unaccent(lower(${q})) <% producto_texto_busqueda(p.nombre, p.marca)
+            AND EXISTS (SELECT 1 FROM precio_cadena_actual x WHERE x.producto_id = p.id)
+          GROUP BY c.slug, c.nombre, c.orden
+          -- Primero donde está la coincidencia más fuerte ("coca cola" exacto es Bebidas),
+          -- no donde hay más coincidencias sueltas ("coco", "cola" de pelo).
+          ORDER BY max(word_similarity(f_unaccent(lower(${q})), producto_texto_busqueda(p.nombre, p.marca))) DESC,
+                   count(*) DESC, c.orden
+          LIMIT 6`)
+      })
+      return { items: [...rows] }
+    },
+  )
+
   app.get(
     '/productos/:id',
     {

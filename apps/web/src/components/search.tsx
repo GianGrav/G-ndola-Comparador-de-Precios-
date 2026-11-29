@@ -30,6 +30,7 @@ export function Search() {
   const [q, setQ] = useState('')
   const [estado, setEstado] = useState<Estado>({ tipo: 'vacio' })
   const [indice, setIndice] = useState(0)
+  const [reintento, setReintento] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const router = useRouter()
   const listaId = useId()
@@ -69,7 +70,7 @@ export function Search() {
       clearTimeout(t)
       ctrl.abort()
     }
-  }, [q])
+  }, [q, reintento])
 
   const items = estado.tipo === 'ok' ? estado.items : []
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -150,14 +151,38 @@ export function Search() {
           >
             {estado.tipo === 'cargando' && <ResultadosCargando />}
             {estado.tipo === 'error' && (
-              <p className="text-ink-2 px-5 py-6 text-sm">
-                No pudimos buscar. ¿Está andando la API?
-              </p>
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-5"
+                role="alert"
+              >
+                <p className="text-ink-2 text-sm">
+                  No pudimos buscar: puede ser la conexión o que el servidor no responda.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReintento((n) => n + 1)}
+                  className="bg-accent text-accent-ink etiqueta rounded-full px-4 py-2 text-[12px]"
+                >
+                  Reintentar
+                </button>
+              </div>
             )}
             {estado.tipo === 'ok' && items.length === 0 && (
-              <p className="text-ink-2 px-5 py-6 text-sm">
-                Nada para “{q.trim()}”. Probá con otra palabra o con el código de barras.
-              </p>
+              <div className="px-5 py-5 text-sm" role="status">
+                <p className="text-ink-2">
+                  {esEan
+                    ? `Ningún súper de AMBA informa el código ${q.trim()} hoy.`
+                    : `No encontramos “${q.trim()}” en ningún súper de AMBA.`}
+                </p>
+                <p className="text-ink-3 mt-1">
+                  Revisá cómo está escrito, probá con menos palabras (“leche” en vez de “leche
+                  entera larga vida”) o{' '}
+                  <Link href="/#categorias" className="text-accent font-medium">
+                    explorá por categoría
+                  </Link>
+                  .
+                </p>
+              </div>
             )}
             {items.length > 0 && (
               <ul id={listaId} role="listbox" aria-label="Resultados" className="py-1.5">

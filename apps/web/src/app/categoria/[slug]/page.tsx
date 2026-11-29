@@ -11,7 +11,7 @@ import { api, ApiError } from '@/lib/api'
 
 type Props = {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ sub?: string }>
+  searchParams: Promise<{ sub?: string; q?: string }>
 }
 
 async function rubro(slug: string) {
@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function RubroPagina({ params, searchParams }: Props) {
-  const [{ slug }, { sub }] = await Promise.all([params, searchParams])
+  const [{ slug }, { sub, q }] = await Promise.all([params, searchParams])
   const [r, { items: todas }] = await Promise.all([rubro(slug), api.categorias()])
   const Icono = iconoCategoria(r.slug)
   const subValido = r.subcategorias.some((s) => s.slug === sub) ? sub! : null
@@ -63,7 +63,7 @@ export default async function RubroPagina({ params, searchParams }: Props) {
         </div>
       </div>
 
-      <Explorar key={r.slug} rubro={r} inicial={{ sub: subValido }} />
+      <Explorar key={r.slug} rubro={r} inicial={{ sub: subValido, q: q?.slice(0, 100) ?? null }} />
 
       <nav aria-label="Otras categorías" className="mt-16">
         {[

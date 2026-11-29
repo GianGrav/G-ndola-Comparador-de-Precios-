@@ -211,6 +211,14 @@ describe('categorías', () => {
     expect(r.json()).toMatchObject({ periodo: '7', super: { productos: 0 }, rubros: [] })
   })
 
+  it('dice en qué categorías aparece una búsqueda', async () => {
+    const r = await get('/productos/categorias?q=yerba')
+    expect(r.statusCode).toBe(200)
+    expect(r.json().items).toEqual([{ slug: 'almacen', nombre: 'Almacén', productos: 1 }])
+    expect((await get('/productos/categorias?q=heladera')).json().items).toEqual([])
+    expect((await get('/productos/categorias?q=y')).statusCode).toBe(400)
+  })
+
   it('detalla un rubro con subrubros y marcas', async () => {
     const r = await get('/categorias/lacteos')
     expect(r.statusCode).toBe(200)

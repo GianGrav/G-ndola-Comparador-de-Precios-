@@ -1,6 +1,15 @@
 'use client'
 
-import { CaretDown, CircleNotch, MagnifyingGlass, X } from '@phosphor-icons/react'
+import {
+  ArrowClockwise,
+  CaretDown,
+  CircleNotch,
+  Funnel,
+  Info,
+  MagnifyingGlass,
+  WifiSlash,
+  X,
+} from '@phosphor-icons/react'
 import { motion } from 'motion/react'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
@@ -25,17 +34,30 @@ const ORDENES = [
  * mobile), marca, orden y una búsqueda que se queda dentro del rubro. Los filtros viajan en la
  * URL para poder compartir o volver.
  */
-export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: string | null } }) {
+type Coincidencia = { slug: string; nombre: string; productos: number }
+
+export function Explorar({
+  rubro,
+  inicial,
+}: {
+  rubro: Rubro
+  inicial: { sub: string | null; q?: string | null }
+}) {
   const [sub, setSub] = useState<string | null>(inicial.sub)
   const [marca, setMarca] = useState<string | null>(null)
   const [orden, setOrden] = useState<OrdenExplorar>('cadenas')
-  const [texto, setTexto] = useState('')
-  const [q, setQ] = useState('')
+  const [texto, setTexto] = useState(inicial.q ?? '')
+  const [q, setQ] = useState(inicial.q && inicial.q.trim().length >= 2 ? inicial.q.trim() : '')
   const [marcas, setMarcas] = useState(rubro.marcas)
   const [items, setItems] = useState<ProductoResumen[] | null>(null)
   const [pagina, setPagina] = useState(1)
   const [hayMas, setHayMas] = useState(false)
   const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState(false)
+  const [errorMas, setErrorMas] = useState(false)
+  const [reintento, setReintento] = useState(0)
+  // En qué categorías aparece lo que se busca (null mientras se consulta).
+  const [donde, setDonde] = useState<Coincidencia[] | null>(null)
   const lista = useRef<HTMLDivElement>(null)
 
   // La búsqueda espera a que se deje de tipear.
@@ -44,7 +66,7 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
     return () => clearTimeout(t)
   }, [texto])
 
-  // Marcas del subrubro elegido.
+  // Marcas de la subcategoría elegida.
   useEffect(() => {
     if (!sub) {
       setMarcas(rubro.marcas)
@@ -64,6 +86,8 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
   useEffect(() => {
     const ctrl = new AbortController()
     setItems(null)
+    setError(false)
+    setErrorMas(false)
     setPagina(1)
     api
       .explorar(JSON.parse(clave), 1, ctrl.signal)
@@ -71,17 +95,35 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
         setItems(r.items)
         setHayMas(r.hayMas)
       })
-      .catch(() => {})
+      .catch((e: unknown) => {
+        if ((e as Error).name !== 'AbortError') setError(true)
+      })
     return () => ctrl.abort()
-  }, [clave])
+  }, [clave, reintento])
+
+  // Con texto, averiguar en qué categorías está: para avisar si conviene buscar en otra.
+  useEffect(() => {
+    setDonde(null)
+    if (!q) return
+    const ctrl = new AbortController()
+    api
+      .categoriasDe(q, ctrl.signal)
+      .then((r) => setDonde(r.items))
+      .catch((e: unknown) => {
+        if ((e as Error).name !== 'AbortError') setDonde([])
+      })
+    return () => ctrl.abort()
+  }, [q])
 
   // URL compartible sin volver a pedir la página al server.
   useEffect(() => {
     const url = new URL(window.location.href)
     if (sub) url.searchParams.set('sub', sub)
     else url.searchParams.delete('sub')
+    if (q) url.searchParams.set('q', q)
+    else url.searchParams.delete('q')
     window.history.replaceState(null, '', url)
-  }, [sub])
+  }, [sub, q])
 
   const elegirSub = (s: string | null) => {
     setSub(s)
@@ -93,11 +135,14 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
 
   const verMas = async () => {
     setCargando(true)
+    setErrorMas(false)
     try {
       const r = await api.explorar(filtros, pagina + 1)
       setItems((prev) => [...(prev ?? []), ...r.items])
       setHayMas(r.hayMas)
       setPagina((p) => p + 1)
+    } catch {
+      setErrorMas(true)
     } finally {
       setCargando(false)
     }
@@ -105,6 +150,18 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
 
   const subActivo = rubro.subcategorias.find((s) => s.slug === sub)
   const hayFiltros = Boolean(sub || marca || q)
+  const ambito = subActivo?.nombre ?? rubro.nombre
+  // Otras categorías donde aparece, la de coincidencia más fuerte primero ("Otros" al final).
+  const otras = (donde ?? [])
+    .filter((c) => c.slug !== rubro.slug)
+    .sort((a, b) => Number(a.slug === 'otros') - Number(b.slug === 'otros'))
+  // La coincidencia más fuerte está en otra categoría: lo que se ve acá son parecidos sueltos.
+  const mejorEnOtra =
+    donde && donde[0] && donde[0].slug !== rubro.slug && donde[0].slug !== 'otros' ? donde[0] : null
+  const limpiar = () => {
+    elegirSub(null)
+    setTexto('')
+  }
 
   return (
     <div className="lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)] lg:gap-10">
@@ -118,9 +175,12 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
             <input
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
-              placeholder={`Buscar en ${(subActivo?.nombre ?? rubro.nombre).toLowerCase()}`}
+              onKeyDown={(e) => e.key === 'Escape' && setTexto('')}
+              placeholder={`Buscar en ${ambito.toLowerCase()}`}
               className="placeholder:text-ink-3 min-w-0 flex-1 bg-transparent text-[15px] outline-none"
               aria-label="Buscar dentro de la categoría"
+              aria-describedby="ayuda-busqueda"
+              maxLength={100}
             />
             {texto && (
               <button
@@ -135,7 +195,10 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
           </label>
           <SelectorMarca marcas={marcas} valor={marca} onChange={setMarca} />
         </div>
-        <div className="mt-3 -mx-5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        <p id="ayuda-busqueda" className="text-ink-3 mt-2 min-h-4 px-4 text-xs" aria-live="polite">
+          {texto.trim().length === 1 ? 'Escribí al menos 2 letras para buscar.' : ''}
+        </p>
+        <div className="mt-1 -mx-5 overflow-x-auto px-5 [scrollbar-width:none] sm:mx-0 sm:px-0">
           <Segmented label="Ordenar" options={ORDENES} value={orden} onChange={setOrden} />
         </div>
 
@@ -143,36 +206,69 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
           <p className="text-ink-2 etiqueta text-[12px]">
             {subActivo?.nombre ?? `Todo ${rubro.nombre}`}
             {marca && <span className="text-ink-3"> · {marcaLegible(marca)}</span>}
+            {q && <span className="text-ink-3"> · “{q}”</span>}
           </p>
           {hayFiltros && (
-            <button
-              type="button"
-              onClick={() => {
-                elegirSub(null)
-                setTexto('')
-              }}
-              className="text-accent etiqueta text-[12px]"
-            >
+            <button type="button" onClick={limpiar} className="text-accent etiqueta text-[12px]">
               Limpiar filtros
             </button>
           )}
         </div>
 
-        {items === null ? (
-          <div className="space-y-2">
+        {/* Hay resultados acá, pero lo que mejor coincide está en otra categoría. */}
+        {mejorEnOtra && items && items.length > 0 && (
+          <Link
+            href={`/categoria/${mejorEnOtra.slug}?q=${encodeURIComponent(q)}`}
+            className="bg-fill-2 mb-3 flex items-center gap-3 rounded-card px-4 py-3 text-sm"
+          >
+            <Info size={18} className="text-accent shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">
+              “{q}” coincide mejor con productos de{' '}
+              <strong className="etiqueta text-[12px]">{mejorEnOtra.nombre}</strong>
+            </span>
+            <span className="text-accent etiqueta shrink-0 text-[12px]">Ver ahí →</span>
+          </Link>
+        )}
+
+        {error ? (
+          <Aviso
+            icono={<WifiSlash size={30} weight="light" />}
+            titulo="No pudimos cargar los productos"
+            texto="Puede ser la conexión o que el servidor no responda. Probá de nuevo en un momento."
+          >
+            <Boton onClick={() => setReintento((n) => n + 1)} primario>
+              <ArrowClockwise size={15} weight="bold" /> Reintentar
+            </Boton>
+          </Aviso>
+        ) : items === null ? (
+          <div className="space-y-2" aria-busy="true" aria-label="Cargando productos">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-[68px] w-full rounded-card" />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="glass rounded-panel relative p-8 text-center">
-            <p className="font-display text-title font-semibold">Sin resultados</p>
-            <p className="text-ink-2 mt-1 text-sm">
-              {q
-                ? `No encontramos “${q}” acá.`
-                : 'No hay productos con precio hoy con estos filtros.'}
-            </p>
-          </div>
+          q ? (
+            <SinResultados
+              q={q}
+              ambito={marca ? `${ambito} de ${marcaLegible(marca)}` : ambito}
+              categoria={rubro.nombre}
+              acotado={Boolean(sub || marca)}
+              onAmpliar={() => elegirSub(null)}
+              otras={donde === null ? null : otras}
+            />
+          ) : (
+            <Aviso
+              icono={<Funnel size={30} weight="light" />}
+              titulo="Nada con estos filtros"
+              texto={`No hay productos con precio hoy en ${ambito.toLowerCase()}${
+                marca ? ` de ${marcaLegible(marca)}` : ''
+              }.`}
+            >
+              <Boton onClick={limpiar} primario>
+                Ver todo {rubro.nombre}
+              </Boton>
+            </Aviso>
+          )
         ) : (
           <ul className="space-y-2">
             {items.map((p, i) => (
@@ -180,7 +276,15 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
             ))}
           </ul>
         )}
-        {hayMas && items && (
+        {errorMas && (
+          <p className="text-sube mt-6 text-center text-sm" role="alert">
+            No se pudieron cargar más productos.{' '}
+            <button type="button" onClick={verMas} className="text-accent font-semibold underline">
+              Reintentar
+            </button>
+          </p>
+        )}
+        {hayMas && items && !error && (
           <button
             type="button"
             onClick={verMas}
@@ -193,6 +297,108 @@ export function Explorar({ rubro, inicial }: { rubro: Rubro; inicial: { sub: str
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * Sin resultados para una búsqueda: dice dónde se buscó, ofrece ampliar (si había subcategoría
+ * o marca) y lleva a las categorías donde sí aparece. Si no está en ningún lado, da pistas.
+ */
+function SinResultados({
+  q,
+  ambito,
+  categoria,
+  acotado,
+  onAmpliar,
+  otras,
+}: {
+  q: string
+  ambito: string
+  categoria: string
+  acotado: boolean
+  onAmpliar: () => void
+  otras: Coincidencia[] | null
+}) {
+  const hayOtras = Boolean(otras && otras.length > 0)
+  return (
+    <Aviso
+      icono={<MagnifyingGlass size={30} weight="light" />}
+      titulo={`No hay “${q}” en ${ambito}`}
+      texto={
+        otras === null
+          ? 'Buscando en otras categorías…'
+          : hayOtras
+            ? 'Pero lo encontramos en otras categorías:'
+            : 'Tampoco aparece en otras categorías. Revisá cómo está escrito, probá con menos palabras o con el código de barras.'
+      }
+    >
+      {acotado && (
+        <Boton onClick={onAmpliar} primario={!hayOtras}>
+          Buscar en todo {categoria}
+        </Boton>
+      )}
+      {otras === null && <CircleNotch size={18} className="text-ink-3 animate-spin" />}
+      {otras?.slice(0, 4).map((c, i) => (
+        <Link
+          key={c.slug}
+          href={`/categoria/${c.slug}?q=${encodeURIComponent(q)}`}
+          className={`etiqueta flex items-center gap-2 rounded-full px-4 py-2.5 text-[12px] transition-colors ${
+            i === 0 && !acotado ? 'bg-accent text-accent-ink' : 'bg-fill hover:bg-fill-2 text-ink'
+          }`}
+        >
+          {c.nombre}
+          <span className="num font-normal opacity-70">{c.productos.toLocaleString('es-AR')}</span>
+        </Link>
+      ))}
+    </Aviso>
+  )
+}
+
+function Aviso({
+  icono,
+  titulo,
+  texto,
+  children,
+}: {
+  icono: React.ReactNode
+  titulo: string
+  texto: string
+  children?: React.ReactNode
+}) {
+  return (
+    <div
+      className="glass rounded-panel relative flex flex-col items-center p-8 text-center"
+      role="status"
+    >
+      <span className="text-ink-3">{icono}</span>
+      <p className="font-display text-title mt-3 font-semibold text-balance">{titulo}</p>
+      <p className="text-ink-2 mt-1 max-w-md text-sm">{texto}</p>
+      {children && (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">{children}</div>
+      )}
+    </div>
+  )
+}
+
+function Boton({
+  onClick,
+  primario,
+  children,
+}: {
+  onClick: () => void
+  primario?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`etiqueta flex items-center gap-1.5 rounded-full px-4 py-2.5 text-[12px] transition-colors ${
+        primario ? 'bg-accent text-accent-ink' : 'bg-fill hover:bg-fill-2'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 

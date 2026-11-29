@@ -35,6 +35,13 @@ def _ingerir(zips: list[Path], zona_nombre: str) -> int:
     por_fecha = sorted((fecha_del_zip(z), z) for z in zips)
     with conectar() as conn:
         migrar(conn)
+        # Una corrida que quedó en "corriendo" se cortó (se cerró la ventana, se apagó la compu):
+        # queda como error y su fecha se vuelve a cargar (la recarga del mismo día no duplica).
+        conn.execute(
+            """UPDATE ingest_runs SET estado = 'error', error = 'interrumpida', terminado_at = now()
+               WHERE fuente = 'sepa' AND estado = 'corriendo'"""
+        )
+        conn.commit()
         cargadas = {
             r[0]
             for r in conn.execute(
